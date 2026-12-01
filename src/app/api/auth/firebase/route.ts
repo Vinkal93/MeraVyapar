@@ -106,7 +106,17 @@ export async function POST(req: Request) {
     await setSessionCookie(sessionId);
 
     return NextResponse.json({ ok: true, redirectTo: "/dashboard" });
-  } catch {
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (msg.includes("Missing Firebase Admin SDK")) {
+      return NextResponse.json(
+        {
+          error:
+            "Server Firebase Admin credentials are not configured. Set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY in deployment environment variables.",
+        },
+        { status: 503 }
+      );
+    }
     return NextResponse.json(
       { error: "Invalid or expired Firebase authentication token." },
       { status: 401 }

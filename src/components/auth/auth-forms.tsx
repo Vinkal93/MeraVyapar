@@ -50,9 +50,19 @@ async function exchangeFirebaseToken(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ idToken, ...extra }),
   });
-  const data = (await res.json()) as { error?: string; redirectTo?: string };
+  const text = await res.text();
+  let data: { error?: string; redirectTo?: string } = {};
+  if (text) {
+    try {
+      data = JSON.parse(text) as { error?: string; redirectTo?: string };
+    } catch {
+      // Non-JSON response body from proxy/server
+    }
+  }
   if (!res.ok) {
-    throw new Error(data.error ?? "Failed to create workspace session.");
+    throw new Error(
+      data.error ?? `Workspace login failed (HTTP ${res.status}).`
+    );
   }
   return data.redirectTo ?? "/dashboard";
 }
