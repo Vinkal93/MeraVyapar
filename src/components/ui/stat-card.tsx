@@ -154,10 +154,10 @@ export function StatCard({
 
         {!compact && path && (
           <svg
-            width="72"
-            height="30"
+            width="64"
+            height="28"
             viewBox="0 0 72 30"
-            className="hidden xl:block shrink-0"
+            className="hidden 2xl:block shrink-0"
             aria-hidden="true"
           >
             <path

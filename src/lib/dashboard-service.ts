@@ -376,7 +376,7 @@ export function getTopSellingProducts(
     )
     .all(businessId, bounds.start, bounds.end, limit) as TopProductItem[];
 
-  return rows;
+  return rows.map((r) => ({ ...r }));
 }
 
 export interface ActivityRecord {
@@ -393,7 +393,7 @@ export function getRecentActivities(
   limit = 8
 ): ActivityRecord[] {
   const db = getDb();
-  return db
+  const rows = db
     .prepare(
       `SELECT id, type, title, entity_name, amount, created_at
        FROM activities
@@ -402,6 +402,7 @@ export function getRecentActivities(
        LIMIT ?`
     )
     .all(businessId, limit) as ActivityRecord[];
+  return rows.map((r) => ({ ...r }));
 }
 
 export interface CalendarEventItem {
@@ -446,7 +447,7 @@ export function getBusinessCalendarEvents(
     )
     .all(businessId, start, end) as CalendarEventItem[];
 
-  return [...customEvents, ...duePurchases, ...dueSales];
+  return [...customEvents, ...duePurchases, ...dueSales].map((e) => ({ ...e }));
 }
 
 export interface SearchResultGroup {

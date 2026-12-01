@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { getDb } from "./db";
 import {
   type BusinessRole,
@@ -129,8 +130,9 @@ export async function getSessionContext(): Promise<SessionContext | null> {
 
   if (memberships.length === 0) return null;
 
+  const businesses = memberships.map((b) => ({ ...b }));
   const activeBusiness =
-    memberships.find((b) => b.id === row.active_business_id) ?? memberships[0];
+    businesses.find((b) => b.id === row.active_business_id) ?? businesses[0];
 
   return {
     sessionId: row.session_id,
@@ -140,11 +142,12 @@ export async function getSessionContext(): Promise<SessionContext | null> {
       email: row.user_email,
     },
     activeBusiness,
-    businesses: memberships,
+    businesses,
   };
 }
 
 export async function requireSession(): Promise<SessionContext> {
+  await connection();
   const ctx = await getSessionContext();
   if (!ctx) {
     redirect("/login");

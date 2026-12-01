@@ -42,3 +42,4 @@ next-env.d.ts
 
 # Local SQLite database
 .data/
+!.env.example
