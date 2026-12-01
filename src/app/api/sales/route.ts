@@ -1,27 +1,79 @@
-import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { assertPermission, getSessionContext } from "@/lib/auth";
+import type { DateRangePreset } from "@/lib/dashboard-service";
 import { getDb } from "@/lib/db";
+import {
+  createSalesInvoice,
+  getSalesSummary,
+  getSalesTransactions,
+  searchSaleProducts,
+  type CreateSaleInput,
+} from "@/lib/sales-service";
 
-export async function GET() {
+export async function GET(req: Request) {
   const ctx = await getSessionContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!assertPermission(ctx, "sales:view")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const db = getDb();
-  const invoices = db
-    .prepare(
-      `SELECT id, invoice_no, customer_name, status, subtotal, tax_amount, return_amount, total_amount, invoice_date, created_at
-       FROM sales_invoices
-       WHERE business_id = ?
-       ORDER BY invoice_date DESC, created_at DESC
-       LIMIT 50`
-    )
-    .all(ctx.activeBusiness.id);
+  const { searchParams } = new URL(req.url);
+  const q = searchParams.get("q") ?? "";
+  const category = searchParams.get("category") ?? "all";
+  const range = (searchParams.get("range") as DateRangePreset) ?? "thisMonth";
+  const startDate = searchParams.get("startDate") ?? undefined;
+  const endDate = searchParams.get("endDate") ?? undefined;
 
-  return NextResponse.json({ invoices });
+  const bizId = ctx.activeBusiness.id;
+  const db = getDb();
+
+  const summary = getSalesSummary(bizId, range, startDate, endDate);
+  const transactions = getSalesTransactions(bizId, range, startDate, endDate);
+  const { products, categories } = searchSaleProducts(bizId, q, category);
+
+  const customers = (
+    db
+      .prepare(
+        "SELECT id, name, phone, gstin FROM customers WHERE business_id = ? ORDER BY name ASC"
+      )
+      .all(bizId) as Array<{
+      id: string;
+      name: string;
+      phone: string | null;
+      gstin: string | null;
+    }>
+  ).map((c) => ({ ...c }));
+
+  const bizRow = db
+    .prepare(
+      `SELECT COALESCE(enabled_payment_methods, '["cash","upi","card","bank_transfer"]') as methods,
+              COALESCE(round_off_enabled, 1) as round_off_enabled,
+              COALESCE(allow_negative_stock, 0) as allow_negative_stock
+       FROM businesses WHERE id = ?`
+    )
+    .get(bizId) as
+    | { methods: string; round_off_enabled: number; allow_negative_stock: number }
+    | undefined;
+
+  let enabledPaymentMethods = ["cash", "upi", "card", "bank_transfer"];
+  try {
+    if (bizRow?.methods) enabledPaymentMethods = JSON.parse(bizRow.methods);
+  } catch {
+    // keep default
+  }
+
+  return NextResponse.json({
+    summary,
+    transactions,
+    products,
+    categories,
+    customers,
+    settings: {
+      enabledPaymentMethods,
+      roundOffEnabled: Boolean(bizRow?.round_off_enabled ?? 1),
+      allowNegativeStock: Boolean(bizRow?.allow_negative_stock ?? 0),
+    },
+  });
 }
 
 export async function POST(req: Request) {
@@ -31,127 +83,44 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Permission denied." }, { status: 403 });
   }
 
-  const body = (await req.json()) as {
-    customerId?: string;
-    customerName?: string;
-    productId?: string;
-    quantity?: number;
-    invoiceDate?: string;
-  };
-
-  const productId = body.productId?.trim();
-  const quantity = Math.floor(Number(body.quantity ?? 0));
-  const customerName = body.customerName?.trim() || "Walk-in Customer";
-  const invoiceDate =
-    body.invoiceDate?.trim() || new Date().toISOString().slice(0, 10);
-
-  if (!productId || !Number.isFinite(quantity) || quantity <= 0) {
-    return NextResponse.json(
-      { error: "Valid product and quantity (> 0) are required." },
-      { status: 400 }
-    );
-  }
-
-  const db = getDb();
-  const product = db
-    .prepare(
-      `SELECT id, name, sale_price, cost_price, gst_rate, stock_qty
-       FROM products
-       WHERE id = ? AND business_id = ? AND is_active = 1`
-    )
-    .get(productId, ctx.activeBusiness.id) as
-    | {
-        id: string;
-        name: string;
-        sale_price: number;
-        cost_price: number;
-        gst_rate: number;
-        stock_qty: number;
-      }
-    | undefined;
-
-  if (!product) {
-    return NextResponse.json({ error: "Product not found." }, { status: 404 });
-  }
-
-  if (product.stock_qty < quantity) {
-    return NextResponse.json(
-      { error: `Insufficient stock. Available: ${product.stock_qty}` },
-      { status: 400 }
-    );
-  }
-
-  let resolvedCustomerId: string | null = null;
-  let resolvedCustomerName = customerName;
-  if (body.customerId) {
-    const cust = db
-      .prepare("SELECT id, name FROM customers WHERE id = ? AND business_id = ?")
-      .get(body.customerId, ctx.activeBusiness.id) as
-      | { id: string; name: string }
-      | undefined;
-    if (cust) {
-      resolvedCustomerId = cust.id;
-      resolvedCustomerName = cust.name;
-    }
-  }
-
-  const subtotal = Math.round(product.sale_price * quantity * 100) / 100;
-  const taxAmount = Math.round(subtotal * (product.gst_rate / 100) * 100) / 100;
-  const totalAmount = Math.round((subtotal + taxAmount) * 100) / 100;
-  const invoiceId = `inv_${crypto.randomUUID()}`;
-  const invoiceNo = `INV-${Date.now().toString().slice(-6)}`;
-
-  db.exec("BEGIN");
   try {
-    db.prepare(
-      `INSERT INTO sales_invoices (id, business_id, invoice_no, customer_id, customer_name, status, subtotal, tax_amount, return_amount, total_amount, invoice_date)
-       VALUES (?, ?, ?, ?, ?, 'confirmed', ?, ?, 0, ?, ?)`
-    ).run(
-      invoiceId,
+    const body = (await req.json()) as CreateSaleInput & {
+      productId?: string;
+      quantity?: number;
+    };
+
+    // Support both full POS cart payload and quick-sale single-item payload
+    let normalized: CreateSaleInput = body;
+    if (!Array.isArray(body.items) && body.productId) {
+      normalized = {
+        ...body,
+        items: [
+          {
+            productId: body.productId,
+            name: "Product",
+            quantity: Number(body.quantity ?? 1),
+            unitPrice: 0,
+          },
+        ],
+      };
+    }
+
+    const result = createSalesInvoice(
       ctx.activeBusiness.id,
-      invoiceNo,
-      resolvedCustomerId,
-      resolvedCustomerName,
-      subtotal,
-      taxAmount,
-      totalAmount,
-      invoiceDate
+      ctx.user.id,
+      ctx.user.name,
+      normalized,
+      {
+        canDiscount: assertPermission(ctx, "sales:discount"),
+        canPriceOverride: assertPermission(ctx, "sales:price_override"),
+      }
     );
 
-    db.prepare(
-      `INSERT INTO sales_items (id, business_id, invoice_id, product_id, product_name, quantity, unit_price, cost_price, line_total)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      `si_${crypto.randomUUID()}`,
-      ctx.activeBusiness.id,
-      invoiceId,
-      product.id,
-      product.name,
-      quantity,
-      product.sale_price,
-      product.cost_price,
-      subtotal
-    );
-
-    db.prepare(
-      "UPDATE products SET stock_qty = stock_qty - ? WHERE id = ? AND business_id = ?"
-    ).run(quantity, product.id, ctx.activeBusiness.id);
-
-    db.prepare(
-      `INSERT INTO activities (id, business_id, type, title, entity_name, amount)
-       VALUES (?, ?, 'sale', 'New Sale', ?, ?)`
-    ).run(
-      `act_${crypto.randomUUID()}`,
-      ctx.activeBusiness.id,
-      `${invoiceNo} • ${resolvedCustomerName}`,
-      totalAmount
-    );
-
-    db.exec("COMMIT");
+    return NextResponse.json({ ok: true, ...result }, { status: 201 });
   } catch (err) {
-    db.exec("ROLLBACK");
-    throw err;
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to create invoice." },
+      { status: 400 }
+    );
   }
-
-  return NextResponse.json({ ok: true, id: invoiceId, invoiceNo, totalAmount }, { status: 201 });
 }

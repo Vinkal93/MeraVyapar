@@ -19,9 +19,30 @@ function hashPasswordSync(password: string): string {
   return `${salt}:${derived}`;
 }
 
+function ensureColumns(
+  db: DatabaseSync,
+  table: string,
+  columns: Array<{ name: string; def: string }>
+) {
+  const existing = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{
+    name: string;
+  }>;
+  const names = new Set(existing.map((c) => c.name));
+  for (const col of columns) {
+    if (!names.has(col.name)) {
+      try {
+        db.exec(`ALTER TABLE ${table} ADD COLUMN ${col.name} ${col.def};`);
+      } catch (err) {
+        if (!String(err).includes("duplicate column name")) throw err;
+      }
+    }
+  }
+}
+
 function initSchema(db: DatabaseSync) {
   db.exec(`
     PRAGMA journal_mode = WAL;
+    PRAGMA busy_timeout = 5000;
     PRAGMA foreign_keys = ON;
 
     CREATE TABLE IF NOT EXISTS users (
@@ -180,6 +201,458 @@ function initSchema(db: DatabaseSync) {
       event_type TEXT NOT NULL DEFAULT 'reminder'
     );
     CREATE INDEX IF NOT EXISTS idx_calendar_biz_date ON calendar_events(business_id, event_date);
+
+    CREATE TABLE IF NOT EXISTS stock_movements (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      movement_type TEXT NOT NULL CHECK (
+        movement_type IN (
+          'opening_stock',
+          'purchase_received',
+          'sale',
+          'sales_return',
+          'purchase_return',
+          'adjustment_increase',
+          'adjustment_decrease',
+          'reversal'
+        )
+      ),
+      quantity INTEGER NOT NULL,
+      unit TEXT NOT NULL DEFAULT 'pcs',
+      reference_id TEXT,
+      reference_no TEXT,
+      previous_qty INTEGER NOT NULL,
+      resulting_qty INTEGER NOT NULL,
+      user_id TEXT,
+      user_name TEXT,
+      reason TEXT,
+      notes TEXT,
+      idempotency_key TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_movements_biz_prod ON stock_movements(business_id, product_id, created_at);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_movements_idempotency ON stock_movements(business_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+    CREATE TABLE IF NOT EXISTS stock_alerts (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      product_name TEXT NOT NULL,
+      alert_type TEXT NOT NULL CHECK (
+        alert_type IN ('out_of_stock', 'low_stock', 'stock_updated', 'stock_adjustment', 'purchase_received')
+      ),
+      quantity INTEGER NOT NULL,
+      message TEXT NOT NULL,
+      is_read INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_stock_alerts_biz ON stock_alerts(business_id, is_read, created_at);
+
+    CREATE TABLE IF NOT EXISTS invoice_payments (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      invoice_id TEXT NOT NULL REFERENCES sales_invoices(id) ON DELETE CASCADE,
+      amount REAL NOT NULL,
+      payment_method TEXT NOT NULL CHECK (payment_method IN ('cash','upi','card','bank_transfer')),
+      reference_no TEXT,
+      account_name TEXT,
+      status TEXT NOT NULL DEFAULT 'confirmed',
+      recorded_by TEXT,
+      recorded_by_name TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_payments_biz_inv ON invoice_payments(business_id, invoice_id);
+
+    CREATE TABLE IF NOT EXISTS sales_returns (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      invoice_id TEXT NOT NULL REFERENCES sales_invoices(id) ON DELETE CASCADE,
+      product_id TEXT REFERENCES products(id) ON DELETE SET NULL,
+      product_name TEXT NOT NULL,
+      quantity REAL NOT NULL,
+      condition TEXT NOT NULL DEFAULT 'sellable',
+      refund_amount REAL NOT NULL,
+      reason TEXT,
+      created_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_returns_biz_inv ON sales_returns(business_id, invoice_id);
+
+    CREATE TABLE IF NOT EXISTS purchase_items (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      purchase_id TEXT NOT NULL REFERENCES purchase_invoices(id) ON DELETE CASCADE,
+      product_id TEXT REFERENCES products(id) ON DELETE SET NULL,
+      product_name TEXT NOT NULL,
+      sku TEXT,
+      hsn_code TEXT,
+      unit TEXT NOT NULL DEFAULT 'pcs',
+      quantity REAL NOT NULL,
+      unit_rate REAL NOT NULL,
+      discount_amount REAL NOT NULL DEFAULT 0,
+      gst_rate REAL NOT NULL DEFAULT 18,
+      tax_amount REAL NOT NULL DEFAULT 0,
+      line_total REAL NOT NULL,
+      returned_qty REAL NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_purchase_items_biz ON purchase_items(business_id, purchase_id);
+
+    CREATE TABLE IF NOT EXISTS purchase_payments (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      purchase_id TEXT NOT NULL REFERENCES purchase_invoices(id) ON DELETE CASCADE,
+      amount REAL NOT NULL,
+      payment_method TEXT NOT NULL CHECK (payment_method IN ('cash','upi','card','bank_transfer')),
+      reference_no TEXT,
+      account_name TEXT,
+      status TEXT NOT NULL DEFAULT 'confirmed',
+      recorded_by TEXT,
+      recorded_by_name TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_pur_pay_biz ON purchase_payments(business_id, purchase_id);
+
+    CREATE TABLE IF NOT EXISTS purchase_returns (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      purchase_id TEXT NOT NULL REFERENCES purchase_invoices(id) ON DELETE CASCADE,
+      product_id TEXT REFERENCES products(id) ON DELETE SET NULL,
+      product_name TEXT NOT NULL,
+      quantity REAL NOT NULL,
+      refund_amount REAL NOT NULL,
+      reason TEXT,
+      created_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_pur_ret_biz ON purchase_returns(business_id, purchase_id);
+
+    CREATE TABLE IF NOT EXISTS supplier_ledger (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      supplier_id TEXT NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE,
+      purchase_id TEXT REFERENCES purchase_invoices(id) ON DELETE SET NULL,
+      reference_no TEXT,
+      entry_type TEXT NOT NULL CHECK (entry_type IN ('purchase','payment','return','reversal')),
+      debit REAL NOT NULL DEFAULT 0,
+      credit REAL NOT NULL DEFAULT 0,
+      balance_after REAL NOT NULL DEFAULT 0,
+      notes TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_sup_ledger_biz ON supplier_ledger(business_id, supplier_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS customer_ledger (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      invoice_id TEXT REFERENCES sales_invoices(id) ON DELETE SET NULL,
+      payment_id TEXT,
+      reference_no TEXT,
+      entry_type TEXT NOT NULL CHECK (entry_type IN ('opening','sale','payment','return','adjustment','reversal')),
+      debit REAL NOT NULL DEFAULT 0,
+      credit REAL NOT NULL DEFAULT 0,
+      balance_after REAL NOT NULL DEFAULT 0,
+      notes TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_cust_ledger_biz ON customer_ledger(business_id, customer_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS customer_payments (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      amount REAL NOT NULL,
+      unallocated_amount REAL NOT NULL DEFAULT 0,
+      payment_method TEXT NOT NULL CHECK (payment_method IN ('cash','upi','card','bank_transfer')),
+      deposit_account TEXT,
+      reference_no TEXT,
+      payment_date TEXT NOT NULL,
+      notes TEXT,
+      recorded_by TEXT,
+      recorded_by_name TEXT,
+      idempotency_key TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_cust_pay_biz ON customer_payments(business_id, customer_id, created_at);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_cust_pay_idem ON customer_payments(business_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+    CREATE TABLE IF NOT EXISTS supplier_products (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      supplier_id TEXT NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE,
+      product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      supplier_sku TEXT,
+      last_purchase_rate REAL NOT NULL DEFAULT 0,
+      min_order_qty INTEGER NOT NULL DEFAULT 1,
+      is_preferred INTEGER NOT NULL DEFAULT 0,
+      last_purchase_date TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (business_id, supplier_id, product_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_sup_prod_biz ON supplier_products(business_id, supplier_id);
+
+    CREATE TABLE IF NOT EXISTS supplier_payments (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      supplier_id TEXT NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE,
+      amount REAL NOT NULL,
+      unallocated_amount REAL NOT NULL DEFAULT 0,
+      payment_method TEXT NOT NULL CHECK (payment_method IN ('cash','upi','card','bank_transfer')),
+      source_account TEXT,
+      reference_no TEXT,
+      payment_date TEXT NOT NULL,
+      notes TEXT,
+      recorded_by TEXT,
+      recorded_by_name TEXT,
+      idempotency_key TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_sup_pay_biz ON supplier_payments(business_id, supplier_id, created_at);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_sup_pay_idem ON supplier_payments(business_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+    CREATE TABLE IF NOT EXISTS purchase_orders (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      po_no TEXT NOT NULL,
+      supplier_id TEXT NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE,
+      supplier_name TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('draft','pending_approval','approved','sent','partially_received','received','cancelled')),
+      order_date TEXT NOT NULL,
+      expected_date TEXT,
+      subtotal REAL NOT NULL DEFAULT 0,
+      tax_amount REAL NOT NULL DEFAULT 0,
+      total_amount REAL NOT NULL DEFAULT 0,
+      terms TEXT,
+      notes TEXT,
+      approved_by TEXT,
+      created_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_po_biz ON purchase_orders(business_id, supplier_id, status);
+
+    CREATE TABLE IF NOT EXISTS purchase_order_items (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      po_id TEXT NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE,
+      product_id TEXT REFERENCES products(id) ON DELETE SET NULL,
+      product_name TEXT NOT NULL,
+      unit TEXT NOT NULL DEFAULT 'pcs',
+      ordered_qty REAL NOT NULL,
+      received_qty REAL NOT NULL DEFAULT 0,
+      unit_rate REAL NOT NULL,
+      gst_rate REAL NOT NULL DEFAULT 18,
+      line_total REAL NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      user_id TEXT,
+      user_name TEXT,
+      user_role TEXT,
+      module TEXT NOT NULL,
+      action_type TEXT NOT NULL,
+      entity_type TEXT,
+      entity_id TEXT,
+      transaction_ref TEXT,
+      description TEXT NOT NULL,
+      before_state TEXT,
+      after_state TEXT,
+      metadata TEXT,
+      status TEXT NOT NULL DEFAULT 'success' CHECK (status IN ('success','failed','denied')),
+      idempotency_key TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_audit_biz_date ON audit_logs(business_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_audit_biz_mod ON audit_logs(business_id, module, action_type);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_audit_idem ON audit_logs(business_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+  `);
+
+  ensureColumns(db, "businesses", [
+    { name: "currency", def: "TEXT NOT NULL DEFAULT 'INR'" },
+    { name: "allow_negative_stock", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "invoice_prefix", def: "TEXT NOT NULL DEFAULT 'INV'" },
+    { name: "next_invoice_seq", def: "INTEGER NOT NULL DEFAULT 1008" },
+    { name: "purchase_prefix", def: "TEXT NOT NULL DEFAULT 'PUR'" },
+    { name: "next_purchase_seq", def: "INTEGER NOT NULL DEFAULT 503" },
+    { name: "customer_prefix", def: "TEXT NOT NULL DEFAULT 'CUST'" },
+    { name: "next_customer_seq", def: "INTEGER NOT NULL DEFAULT 103" },
+    { name: "supplier_prefix", def: "TEXT NOT NULL DEFAULT 'SUP'" },
+    { name: "next_supplier_seq", def: "INTEGER NOT NULL DEFAULT 102" },
+    { name: "po_prefix", def: "TEXT NOT NULL DEFAULT 'PO'" },
+    { name: "next_po_seq", def: "INTEGER NOT NULL DEFAULT 201" },
+    { name: "block_on_credit_limit", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "address", def: "TEXT" },
+    { name: "phone", def: "TEXT" },
+    { name: "email", def: "TEXT" },
+    { name: "enabled_payment_methods", def: "TEXT NOT NULL DEFAULT '[\"cash\",\"upi\",\"card\",\"bank_transfer\"]'" },
+    { name: "round_off_enabled", def: "INTEGER NOT NULL DEFAULT 1" },
+  ]);
+
+  ensureColumns(db, "suppliers", [
+    { name: "supplier_code", def: "TEXT" },
+    { name: "supplier_type", def: "TEXT NOT NULL DEFAULT 'distributor'" },
+    { name: "category", def: "TEXT NOT NULL DEFAULT 'General'" },
+    { name: "contact_person", def: "TEXT" },
+    { name: "alt_phone", def: "TEXT" },
+    { name: "whatsapp", def: "TEXT" },
+    { name: "website", def: "TEXT" },
+    { name: "business_name", def: "TEXT" },
+    { name: "gst_type", def: "TEXT NOT NULL DEFAULT 'unregistered'" },
+    { name: "pan", def: "TEXT" },
+    { name: "tax_treatment", def: "TEXT" },
+    { name: "billing_address", def: "TEXT" },
+    { name: "shipping_address", def: "TEXT" },
+    { name: "city", def: "TEXT" },
+    { name: "district", def: "TEXT" },
+    { name: "pincode", def: "TEXT" },
+    { name: "country", def: "TEXT NOT NULL DEFAULT 'India'" },
+    { name: "opening_balance", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "opening_balance_type", def: "TEXT NOT NULL DEFAULT 'payable'" },
+    { name: "credit_limit", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "credit_period_days", def: "INTEGER NOT NULL DEFAULT 30" },
+    { name: "payment_terms", def: "TEXT" },
+    { name: "preferred_payment_method", def: "TEXT DEFAULT 'bank_transfer'" },
+    { name: "bank_account_holder", def: "TEXT" },
+    { name: "bank_name", def: "TEXT" },
+    { name: "bank_account_number", def: "TEXT" },
+    { name: "bank_ifsc", def: "TEXT" },
+    { name: "bank_branch", def: "TEXT" },
+    { name: "notes", def: "TEXT" },
+    { name: "internal_remarks", def: "TEXT" },
+    { name: "tags", def: "TEXT" },
+    { name: "status", def: "TEXT NOT NULL DEFAULT 'active'" },
+    { name: "updated_at", def: "TEXT" },
+  ]);
+
+  ensureColumns(db, "customers", [
+    { name: "customer_code", def: "TEXT" },
+    { name: "customer_type", def: "TEXT NOT NULL DEFAULT 'retail'" },
+    { name: "alt_phone", def: "TEXT" },
+    { name: "whatsapp", def: "TEXT" },
+    { name: "business_name", def: "TEXT" },
+    { name: "gst_type", def: "TEXT NOT NULL DEFAULT 'unregistered'" },
+    { name: "pan", def: "TEXT" },
+    { name: "category", def: "TEXT NOT NULL DEFAULT 'General'" },
+    { name: "billing_address", def: "TEXT" },
+    { name: "shipping_address", def: "TEXT" },
+    { name: "city", def: "TEXT" },
+    { name: "district", def: "TEXT" },
+    { name: "state", def: "TEXT" },
+    { name: "pincode", def: "TEXT" },
+    { name: "country", def: "TEXT NOT NULL DEFAULT 'India'" },
+    { name: "opening_balance", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "opening_balance_type", def: "TEXT NOT NULL DEFAULT 'receivable'" },
+    { name: "credit_limit", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "credit_period_days", def: "INTEGER NOT NULL DEFAULT 30" },
+    { name: "payment_terms", def: "TEXT" },
+    { name: "notes", def: "TEXT" },
+    { name: "tags", def: "TEXT" },
+    { name: "status", def: "TEXT NOT NULL DEFAULT 'active'" },
+    { name: "advance_balance", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "updated_at", def: "TEXT" },
+  ]);
+
+  ensureColumns(db, "suppliers", [
+    { name: "address", def: "TEXT" },
+    { name: "state", def: "TEXT" },
+  ]);
+
+  ensureColumns(db, "purchase_invoices", [
+    { name: "supplier_phone", def: "TEXT" },
+    { name: "supplier_gstin", def: "TEXT" },
+    { name: "supplier_address", def: "TEXT" },
+    { name: "supplier_state", def: "TEXT" },
+    { name: "supplier_invoice_no", def: "TEXT" },
+    { name: "reference_no", def: "TEXT" },
+    { name: "subtotal", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "discount_type", def: "TEXT NOT NULL DEFAULT 'fixed'" },
+    { name: "discount_value", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "discount_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "shipping_charges", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "cgst_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "sgst_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "igst_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "tax_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "round_off", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "paid_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "balance_due", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "payment_status", def: "TEXT NOT NULL DEFAULT 'paid'" },
+    { name: "is_interstate", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "idempotency_key", def: "TEXT" },
+    { name: "created_by", def: "TEXT" },
+    { name: "created_by_name", def: "TEXT" },
+    { name: "updated_at", def: "TEXT" },
+  ]);
+
+  ensureColumns(db, "sales_invoices", [
+    { name: "customer_phone", def: "TEXT" },
+    { name: "customer_gstin", def: "TEXT" },
+    { name: "customer_address", def: "TEXT" },
+    { name: "discount_type", def: "TEXT NOT NULL DEFAULT 'fixed'" },
+    { name: "discount_value", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "discount_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "shipping_charges", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "cgst_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "sgst_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "igst_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "round_off", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "paid_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "balance_due", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "payment_status", def: "TEXT NOT NULL DEFAULT 'paid'" },
+    { name: "is_interstate", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "idempotency_key", def: "TEXT" },
+    { name: "created_by", def: "TEXT" },
+    { name: "created_by_name", def: "TEXT" },
+  ]);
+
+  ensureColumns(db, "sales_items", [
+    { name: "description", def: "TEXT" },
+    { name: "sku", def: "TEXT" },
+    { name: "hsn_code", def: "TEXT" },
+    { name: "unit", def: "TEXT NOT NULL DEFAULT 'pcs'" },
+    { name: "gst_rate", def: "REAL NOT NULL DEFAULT 18" },
+    { name: "tax_inclusive", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "tax_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "discount_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "is_custom", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "returned_qty", def: "REAL NOT NULL DEFAULT 0" },
+  ]);
+
+  ensureColumns(db, "products", [
+    { name: "description", def: "TEXT" },
+    { name: "product_type", def: "TEXT NOT NULL DEFAULT 'goods'" },
+    { name: "category", def: "TEXT NOT NULL DEFAULT 'General'" },
+    { name: "brand", def: "TEXT" },
+    { name: "model", def: "TEXT" },
+    { name: "barcode", def: "TEXT" },
+    { name: "hsn_code", def: "TEXT" },
+    { name: "tax_inclusive", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "low_stock_threshold", def: "INTEGER NOT NULL DEFAULT 10" },
+    { name: "image_url", def: "TEXT" },
+    { name: "status", def: "TEXT NOT NULL DEFAULT 'active'" },
+    { name: "updated_at", def: "TEXT" },
+  ]);
+
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_products_biz_sku
+      ON products(business_id, sku) WHERE is_active = 1 AND sku IS NOT NULL AND sku != '';
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_products_biz_barcode
+      ON products(business_id, barcode) WHERE is_active = 1 AND barcode IS NOT NULL AND barcode != '';
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_biz_idempotency
+      ON sales_invoices(business_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_biz_invno
+      ON sales_invoices(business_id, invoice_no);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_pur_biz_idempotency
+      ON purchase_invoices(business_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_pur_biz_billno
+      ON purchase_invoices(business_id, bill_no);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_cust_biz_code
+      ON customers(business_id, customer_code) WHERE customer_code IS NOT NULL AND customer_code != '';
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_sup_biz_code
+      ON suppliers(business_id, supplier_code) WHERE supplier_code IS NOT NULL AND supplier_code != '';
   `);
 }
 

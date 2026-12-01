@@ -17,6 +17,8 @@ export interface BusinessSummaryInfo {
   name: string;
   gstin: string | null;
   plan: string;
+  currency: string;
+  allow_negative_stock: number;
   role: BusinessRole;
 }
 
@@ -114,7 +116,10 @@ export async function getSessionContext(): Promise<SessionContext | null> {
 
   const memberships = db
     .prepare(
-      `SELECT b.id, b.name, b.gstin, b.plan, m.role
+      `SELECT b.id, b.name, b.gstin, b.plan,
+              COALESCE(b.currency, 'INR') as currency,
+              COALESCE(b.allow_negative_stock, 0) as allow_negative_stock,
+              m.role
        FROM business_members m
        JOIN businesses b ON b.id = m.business_id
        WHERE m.user_id = ?
@@ -125,6 +130,8 @@ export async function getSessionContext(): Promise<SessionContext | null> {
     name: string;
     gstin: string | null;
     plan: string;
+    currency: string;
+    allow_negative_stock: number;
     role: BusinessRole;
   }>;
 

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 
-export type PastelTone = "blue" | "green" | "purple" | "orange";
+export type PastelTone = "blue" | "green" | "purple" | "orange" | "red";
 
 const CARD_TONE_STYLES: Record<
   PastelTone,
@@ -40,6 +40,13 @@ const CARD_TONE_STYLES: Record<
     iconText: "text-[#F59E0B]",
     stroke: "#F59E0B",
     border: "border-[#FFEDD5]",
+  },
+  red: {
+    bg: "bg-gradient-to-br from-[#FFF6F6] to-[#FEF2F2]",
+    iconBg: "bg-[#FEE2E2]",
+    iconText: "text-[#EF4444]",
+    stroke: "#EF4444",
+    border: "border-[#FECACA]",
   },
 };
 

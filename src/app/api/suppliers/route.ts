@@ -1,26 +1,45 @@
-import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { assertPermission, getSessionContext } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import {
+  createSupplier,
+  getSuppliers,
+  getSupplierSummary,
+  type CreateSupplierInput,
+  type SupplierTab,
+} from "@/lib/supplier-service";
 
-export async function GET() {
+export async function GET(req: Request) {
   const ctx = await getSessionContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!assertPermission(ctx, "suppliers:view")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const db = getDb();
-  const suppliers = db
-    .prepare(
-      `SELECT id, name, phone, email, gstin, balance, created_at
-       FROM suppliers
-       WHERE business_id = ?
-       ORDER BY created_at DESC`
-    )
-    .all(ctx.activeBusiness.id);
+  const { searchParams } = new URL(req.url);
+  const tab = (searchParams.get("tab") as SupplierTab) ?? "all";
+  const q = searchParams.get("q") ?? "";
+  const supplierType = searchParams.get("supplierType") ?? "all";
+  const category = searchParams.get("category") ?? "all";
+  const state = searchParams.get("state") ?? "all";
+  const sortBy = (searchParams.get("sortBy") as "name" | "balance" | "total_purchases" | "created_at") ?? "created_at";
+  const sortDir = searchParams.get("sortDir") === "asc" ? "asc" : "desc";
+  const page = Number(searchParams.get("page") ?? 1);
+  const pageSize = Number(searchParams.get("pageSize") ?? 10);
 
-  return NextResponse.json({ suppliers });
+  const summary = getSupplierSummary(ctx.activeBusiness.id);
+  const list = getSuppliers(ctx.activeBusiness.id, {
+    tab,
+    q,
+    supplierType,
+    category,
+    state,
+    sortBy,
+    sortDir,
+    page,
+    pageSize,
+  });
+
+  return NextResponse.json({ summary, ...list });
 }
 
 export async function POST(req: Request) {
@@ -30,48 +49,19 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Permission denied." }, { status: 403 });
   }
 
-  const body = (await req.json()) as {
-    name?: string;
-    phone?: string;
-    email?: string;
-    gstin?: string;
-  };
-
-  const name = body.name?.trim();
-  if (!name) {
+  try {
+    const body = (await req.json()) as CreateSupplierInput;
+    const created = createSupplier(
+      ctx.activeBusiness.id,
+      ctx.user.id,
+      ctx.user.name,
+      body
+    );
+    return NextResponse.json({ ok: true, ...created }, { status: 201 });
+  } catch (err) {
     return NextResponse.json(
-      { error: "Supplier name is required." },
+      { error: err instanceof Error ? err.message : "Failed to create supplier." },
       { status: 400 }
     );
   }
-
-  const id = `sup_${crypto.randomUUID()}`;
-  const db = getDb();
-
-  db.exec("BEGIN");
-  try {
-    db.prepare(
-      `INSERT INTO suppliers (id, business_id, name, phone, email, gstin)
-       VALUES (?, ?, ?, ?, ?, ?)`
-    ).run(
-      id,
-      ctx.activeBusiness.id,
-      name,
-      body.phone?.trim() || null,
-      body.email?.trim() || null,
-      body.gstin?.trim() || null
-    );
-
-    db.prepare(
-      `INSERT INTO activities (id, business_id, type, title, entity_name)
-       VALUES (?, ?, 'supplier', 'New Supplier', ?)`
-    ).run(`act_${crypto.randomUUID()}`, ctx.activeBusiness.id, name);
-
-    db.exec("COMMIT");
-  } catch (err) {
-    db.exec("ROLLBACK");
-    throw err;
-  }
-
-  return NextResponse.json({ ok: true, id }, { status: 201 });
 }

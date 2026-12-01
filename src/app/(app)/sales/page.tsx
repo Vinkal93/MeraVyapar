@@ -1,69 +1,85 @@
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { SalesClient } from "@/components/sales/sales-client";
 import { assertPermission, requireSession } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import {
-  CustomBadge,
-  CustomTable,
-  EmptyState,
-  PageContainer,
-  PageHeading,
-} from "@/components/ui/primitives";
+  getSalesSummary,
+  getSalesTransactions,
+  searchSaleProducts,
+} from "@/lib/sales-service";
 
 export default async function SalesPage() {
+  await connection();
   const session = await requireSession();
-  if (!assertPermission(session, "sales:view")) redirect("/dashboard");
+  if (!assertPermission(session, "sales:view")) {
+    redirect("/dashboard");
+  }
 
+  const bizId = session.activeBusiness.id;
   const db = getDb();
-  const invoices = db
+
+  const summary = getSalesSummary(bizId, "thisMonth");
+  const transactions = getSalesTransactions(bizId, "thisMonth");
+  const { products, categories } = searchSaleProducts(bizId, "", "all");
+
+  const customers = (
+    db
+      .prepare(
+        "SELECT id, name, phone, gstin FROM customers WHERE business_id = ? ORDER BY name ASC"
+      )
+      .all(bizId) as Array<{
+      id: string;
+      name: string;
+      phone: string | null;
+      gstin: string | null;
+    }>
+  ).map((c) => ({ ...c }));
+
+  const bizRow = db
     .prepare(
-      `SELECT id, invoice_no, customer_name, status, subtotal, tax_amount, total_amount, invoice_date
-       FROM sales_invoices
-       WHERE business_id = ?
-       ORDER BY invoice_date DESC, created_at DESC`
+      `SELECT COALESCE(enabled_payment_methods, '["cash","upi","card","bank_transfer"]') as methods,
+              COALESCE(round_off_enabled, 1) as round_off_enabled,
+              COALESCE(allow_negative_stock, 0) as allow_negative_stock
+       FROM businesses WHERE id = ?`
     )
-    .all(session.activeBusiness.id) as Array<{
-    id: string;
-    invoice_no: string;
-    customer_name: string;
-    status: string;
-    subtotal: number;
-    tax_amount: number;
-    total_amount: number;
-    invoice_date: string;
-  }>;
+    .get(bizId) as
+    | { methods: string; round_off_enabled: number; allow_negative_stock: number }
+    | undefined;
+
+  let enabledPaymentMethods = ["cash", "upi", "card", "bank_transfer"];
+  try {
+    if (bizRow?.methods) enabledPaymentMethods = JSON.parse(bizRow.methods);
+  } catch {
+    // keep default
+  }
 
   return (
-    <PageContainer>
-      <PageHeading
-        title="Sales Invoices"
-        subtitle={`Confirmed and draft sales for ${session.activeBusiness.name}`}
-      />
-      {invoices.length === 0 ? (
-        <EmptyState
-          title="No sales invoices yet"
-          description="Use Quick Actions on the Dashboard (or press F2) to create your first sale."
-        />
-      ) : (
-        <CustomTable
-          headers={["Invoice #", "Customer", "Date", "Subtotal", "GST", "Total", "Status"]}
-        >
-          {invoices.map((inv) => (
-            <tr key={inv.id} className="hover:bg-[#F7F8FA]/60">
-              <td className="px-4 py-3 font-semibold">{inv.invoice_no}</td>
-              <td className="px-4 py-3">{inv.customer_name}</td>
-              <td className="px-4 py-3 text-[#667085]">{inv.invoice_date}</td>
-              <td className="px-4 py-3">₹{inv.subtotal.toLocaleString("en-IN")}</td>
-              <td className="px-4 py-3">₹{inv.tax_amount.toLocaleString("en-IN")}</td>
-              <td className="px-4 py-3 font-bold">₹{inv.total_amount.toLocaleString("en-IN")}</td>
-              <td className="px-4 py-3">
-                <CustomBadge tone={inv.status === "confirmed" ? "green" : "neutral"}>
-                  {inv.status}
-                </CustomBadge>
-              </td>
-            </tr>
-          ))}
-        </CustomTable>
-      )}
-    </PageContainer>
+    <SalesClient
+      session={session}
+      initialData={{
+        summary,
+        transactions: transactions as unknown as Array<{
+          id: string;
+          invoice_no: string;
+          customer_name: string;
+          customer_phone: string | null;
+          status: string;
+          total_amount: number;
+          paid_amount: number;
+          balance_due: number;
+          payment_status: string;
+          invoice_date: string;
+        }>,
+        products,
+        categories,
+        customers,
+        settings: {
+          enabledPaymentMethods,
+          roundOffEnabled: Boolean(bizRow?.round_off_enabled ?? 1),
+          allowNegativeStock: Boolean(bizRow?.allow_negative_stock ?? 0),
+        },
+      }}
+    />
   );
 }

@@ -5,6 +5,7 @@ import {
   verifyPassword,
 } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { recordAuditEvent } from "@/lib/audit-service";
 
 export async function POST(req: Request) {
   try {
@@ -48,6 +49,18 @@ export async function POST(req: Request) {
 
     const sessionId = createSession(user.id, membership.business_id);
     await setSessionCookie(sessionId);
+
+    recordAuditEvent(db, {
+      businessId: membership.business_id,
+      userId: user.id,
+      userName: user.name,
+      module: "security",
+      actionType: "Login Successful",
+      entityType: "user",
+      entityId: user.id,
+      description: `${user.name} signed in`,
+      status: "success",
+    });
 
     return NextResponse.json({ ok: true, redirectTo: "/dashboard" });
   } catch {

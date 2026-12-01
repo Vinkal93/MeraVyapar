@@ -1,0 +1,45 @@
+import { NextResponse } from "next/server";
+import { assertPermission, getSessionContext } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+
+export async function PATCH(req: Request) {
+  const ctx = await getSessionContext();
+  if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (
+    !assertPermission(ctx, "sales:manage_payments") &&
+    !assertPermission(ctx, "settings:manage")
+  ) {
+    return NextResponse.json({ error: "Permission denied." }, { status: 403 });
+  }
+
+  const body = (await req.json()) as {
+    enabledPaymentMethods?: string[];
+    roundOffEnabled?: boolean;
+  };
+
+  const validMethods = ["cash", "upi", "card", "bank_transfer"];
+  const methods = Array.isArray(body.enabledPaymentMethods)
+    ? body.enabledPaymentMethods.filter((m) => validMethods.includes(m))
+    : undefined;
+
+  if (methods && methods.length === 0) {
+    return NextResponse.json(
+      { error: "At least one payment method must remain enabled." },
+      { status: 400 }
+    );
+  }
+
+  const db = getDb();
+  if (methods) {
+    db.prepare(
+      "UPDATE businesses SET enabled_payment_methods = ? WHERE id = ?"
+    ).run(JSON.stringify(methods), ctx.activeBusiness.id);
+  }
+  if (typeof body.roundOffEnabled === "boolean") {
+    db.prepare(
+      "UPDATE businesses SET round_off_enabled = ? WHERE id = ?"
+    ).run(body.roundOffEnabled ? 1 : 0, ctx.activeBusiness.id);
+  }
+
+  return NextResponse.json({ ok: true });
+}

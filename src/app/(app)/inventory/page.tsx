@@ -1,68 +1,48 @@
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { InventoryClient } from "@/components/inventory/inventory-client";
 import { assertPermission, requireSession } from "@/lib/auth";
-import { getDb } from "@/lib/db";
 import {
-  CustomBadge,
-  CustomTable,
-  EmptyState,
-  PageContainer,
-  PageHeading,
-} from "@/components/ui/primitives";
+  getInventorySummary,
+  getProducts,
+  getStockAlerts,
+  getTopSellingInventoryProducts,
+} from "@/lib/inventory-service";
 
 export default async function InventoryPage() {
+  await connection();
   const session = await requireSession();
-  if (!assertPermission(session, "inventory:view")) redirect("/dashboard");
+  if (!assertPermission(session, "inventory:view")) {
+    redirect("/dashboard");
+  }
 
-  const db = getDb();
-  const products = db
-    .prepare(
-      `SELECT id, name, sku, unit, sale_price, cost_price, gst_rate, stock_qty
-       FROM products
-       WHERE business_id = ? AND is_active = 1
-       ORDER BY name ASC`
-    )
-    .all(session.activeBusiness.id) as Array<{
-    id: string;
-    name: string;
-    sku: string;
-    unit: string;
-    sale_price: number;
-    cost_price: number;
-    gst_rate: number;
-    stock_qty: number;
-  }>;
+  const bizId = session.activeBusiness.id;
+  const includeCost = assertPermission(session, "inventory:view_cost");
+
+  const summary = getInventorySummary(bizId);
+  const productPage = getProducts(bizId, { page: 1, pageSize: 10 });
+  if (!includeCost) {
+    productPage.items = productPage.items.map((p) => ({ ...p, cost_price: 0 }));
+  }
+
+  const alerts = getStockAlerts(bizId, 8);
+  const topSelling = getTopSellingInventoryProducts(
+    bizId,
+    "thisMonth",
+    undefined,
+    undefined,
+    5
+  );
 
   return (
-    <PageContainer>
-      <PageHeading
-        title="Inventory & Stock"
-        subtitle={`${products.length} active SKUs in ${session.activeBusiness.name}`}
-      />
-      {products.length === 0 ? (
-        <EmptyState
-          title="No products in inventory"
-          description="Add your first product from Quick Actions on the Dashboard."
-        />
-      ) : (
-        <CustomTable
-          headers={["Product", "SKU", "Sale Price", "Cost Price", "GST", "In Stock"]}
-        >
-          {products.map((p) => (
-            <tr key={p.id} className="hover:bg-[#F7F8FA]/60">
-              <td className="px-4 py-3 font-semibold">{p.name}</td>
-              <td className="px-4 py-3 text-[#667085]">{p.sku}</td>
-              <td className="px-4 py-3">₹{p.sale_price.toLocaleString("en-IN")}</td>
-              <td className="px-4 py-3">₹{p.cost_price.toLocaleString("en-IN")}</td>
-              <td className="px-4 py-3">{p.gst_rate}%</td>
-              <td className="px-4 py-3">
-                <CustomBadge tone={p.stock_qty < 20 ? "orange" : "green"}>
-                  {p.stock_qty} {p.unit}
-                </CustomBadge>
-              </td>
-            </tr>
-          ))}
-        </CustomTable>
-      )}
-    </PageContainer>
+    <InventoryClient
+      session={session}
+      initialData={{
+        summary,
+        ...productPage,
+        alerts,
+        topSelling,
+      }}
+    />
   );
 }
