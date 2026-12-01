@@ -1,0 +1,53 @@
+import { NextResponse } from "next/server";
+import { getSessionContext } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+
+export async function GET() {
+  const ctx = await getSessionContext();
+  if (!ctx) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const db = getDb();
+  const items = db
+    .prepare(
+      `SELECT id, title, message, category, is_read, created_at
+       FROM notifications
+       WHERE business_id = ?
+       ORDER BY created_at DESC
+       LIMIT 20`
+    )
+    .all(ctx.activeBusiness.id) as Array<{
+    id: string;
+    title: string;
+    message: string;
+    category: string;
+    is_read: number;
+    created_at: string;
+  }>;
+
+  const unreadCount = items.filter((n) => n.is_read === 0).length;
+  return NextResponse.json({ items, unreadCount });
+}
+
+export async function PATCH(req: Request) {
+  const ctx = await getSessionContext();
+  if (!ctx) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const body = (await req.json()) as { id?: string; markAll?: boolean };
+  const db = getDb();
+
+  if (body.markAll) {
+    db.prepare("UPDATE notifications SET is_read = 1 WHERE business_id = ?").run(
+      ctx.activeBusiness.id
+    );
+  } else if (body.id) {
+    db.prepare(
+      "UPDATE notifications SET is_read = 1 WHERE id = ? AND business_id = ?"
+    ).run(body.id, ctx.activeBusiness.id);
+  }
+
+  return NextResponse.json({ ok: true });
+}
