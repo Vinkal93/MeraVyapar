@@ -1,298 +1,332 @@
 "use client";
 
-import React, { useState } from "react";
+import { useState } from "react";
 import {
+  Activity,
+  BadgePercent,
+  BarChart3,
+  Bell,
   Building2,
-  CheckCircle2,
   CreditCard,
+  FileText,
+  Gauge,
+  HeartPulse,
   KeyRound,
+  Layers,
   Lock,
   LogOut,
-  Mail,
-  Save,
+  Menu,
+  Moon,
+  RefreshCw,
+  Settings,
   ShieldCheck,
-  TestTube2,
+  Sparkles,
+  Sun,
+  Ticket,
+  Users,
+  X,
 } from "lucide-react";
 import { CustomModal } from "@/components/ui/custom-modal";
 import { CustomBadge, CustomButton } from "@/components/ui/primitives";
+import {
+  BusinessesSection,
+  CouponsSection,
+  FeaturesSection,
+  OverviewSection,
+  PlansSection,
+  SubscriptionsSection,
+} from "./su-sections-core";
+import {
+  AnnouncementsSection,
+  AuditLogsSection,
+  HealthSection,
+  LimitsAndRateSection,
+  PaymentsSection,
+  ReportsSection,
+  SettingsSection,
+  TicketsSection,
+  UsersSection,
+} from "./su-sections-ops";
+import type { SuControlSnapshot, SuSectionId } from "./su-types";
 
-interface SuConfigState {
-  adminEmail: string;
-  razorpay: {
-    keyId: string;
-    keySecretMasked: string;
-    webhookSecretMasked: string;
-    hasKeySecret: boolean;
-    hasWebhookSecret: boolean;
-    isConfigured: boolean;
-  };
-  businesses: Array<Record<string, unknown>>;
-  payments: Array<Record<string, unknown>>;
-}
+const NAV_ITEMS: Array<{
+  id: SuSectionId;
+  label: string;
+  icon: typeof Activity;
+}> = [
+  { id: "overview", label: "Overview", icon: Activity },
+  { id: "businesses", label: "Businesses", icon: Building2 },
+  { id: "plans", label: "Plans & Pricing", icon: Sparkles },
+  { id: "features", label: "Feature Access", icon: Layers },
+  { id: "coupons", label: "Coupons & Offers", icon: BadgePercent },
+  { id: "subscriptions", label: "Subscriptions", icon: CreditCard },
+  { id: "limits", label: "Usage & Rate Limits", icon: Gauge },
+  { id: "payments", label: "Payments & Refunds", icon: FileText },
+  { id: "reports", label: "Revenue Reports", icon: BarChart3 },
+  { id: "users", label: "Users & Staff", icon: Users },
+  { id: "tickets", label: "Support Tickets", icon: Ticket },
+  { id: "announcements", label: "Announcements", icon: Bell },
+  { id: "audit", label: "Audit Logs", icon: ShieldCheck },
+  { id: "health", label: "System Health", icon: HeartPulse },
+  { id: "settings", label: "Platform Settings", icon: Settings },
+];
 
 export function SuPortalClient({
   initialSessionEmail,
   initialData,
 }: {
   initialSessionEmail: string | null;
-  initialData: SuConfigState | null;
+  initialData: SuControlSnapshot | null;
 }) {
   const [sessionEmail, setSessionEmail] = useState<string | null>(initialSessionEmail);
-  const [data, setData] = useState<SuConfigState | null>(initialData);
+  const [snapshot, setSnapshot] = useState<SuControlSnapshot | null>(initialData);
 
-  // Step 1 Login
+  // Two-step auth state
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [authError, setAuthError] = useState("");
-  const [authBusy, setAuthBusy] = useState(false);
-
-  // Step 2 Secret PIN Modal
-  const [challengeToken, setChallengeToken] = useState<string | null>(null);
+  const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pin, setPin] = useState("");
-  const [pinError, setPinError] = useState("");
-  const [pinBusy, setPinBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authLoading, setAuthLoading] = useState(false);
 
-  // Razorpay Form
-  const [keyId, setKeyId] = useState(initialData?.razorpay.keyId || "");
-  const [keySecret, setKeySecret] = useState(
-    initialData?.razorpay.keySecretMasked || ""
-  );
-  const [webhookSecret, setWebhookSecret] = useState(
-    initialData?.razorpay.webhookSecretMasked || ""
-  );
-  const [rzpMsg, setRzpMsg] = useState<{ type: "ok" | "err"; text: string } | null>(
-    null
-  );
-  const [rzpBusy, setRzpBusy] = useState(false);
+  // Shell state
+  const [activeSection, setActiveSection] = useState<SuSectionId>("overview");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [darkMode, setDarkMode] = useState(false);
+  const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
 
-  async function loadConfig() {
-    const res = await fetch("/api/su/config");
-    if (!res.ok) return;
-    const json = (await res.json()) as SuConfigState;
-    setData(json);
-    setSessionEmail(json.adminEmail);
-    setKeyId(json.razorpay.keyId || "");
-    setKeySecret(json.razorpay.keySecretMasked || "");
-    setWebhookSecret(json.razorpay.webhookSecretMasked || "");
+  function showToast(type: "ok" | "err", msg: string) {
+    setToast({ type, msg });
+    setTimeout(() => {
+      setToast((prev) => (prev?.msg === msg ? null : prev));
+    }, 4500);
   }
 
-  async function handleStep1(e: React.FormEvent) {
+  function toggleDarkMode() {
+    const next = !darkMode;
+    setDarkMode(next);
+    if (typeof document !== "undefined") {
+      document.documentElement.classList.toggle("dark", next);
+    }
+  }
+
+  async function refreshSnapshot() {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/su/control");
+      const json = await res.json();
+      if (res.ok) {
+        setSnapshot(json);
+      } else {
+        showToast("err", json.error || "Failed to refresh");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function callAction(
+    action: string,
+    payload: Record<string, unknown>,
+    successMsg?: string
+  ): Promise<boolean> {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/su/control", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, ...payload }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        showToast("err", json.error || "Action failed");
+        return false;
+      }
+      if (json.snapshot) setSnapshot(json.snapshot);
+      if (action === "test_razorpay" && json.test) {
+        showToast(
+          json.test.ok ? "ok" : "err",
+          json.test.message || "Razorpay test completed"
+        );
+      } else if (successMsg) {
+        showToast("ok", successMsg);
+      }
+      return true;
+    } catch {
+      showToast("err", "Network error");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleStep1Submit(e: React.FormEvent) {
     e.preventDefault();
-    setAuthError("");
-    setAuthBusy(true);
+    setAuthError(null);
+    setAuthLoading(true);
     try {
       const res = await fetch("/api/su/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "step1", email, password }),
+        body: JSON.stringify({ step: "credentials", email, password }),
       });
       const json = await res.json();
       if (!res.ok) {
         setAuthError(json.error || "Invalid credentials.");
         return;
       }
-      setChallengeToken(json.challengeToken);
       setPin("");
-      setPinError("");
+      setPinModalOpen(true);
     } catch {
-      setAuthError("Network error. Please try again.");
+      setAuthError("Network error while verifying credentials.");
     } finally {
-      setAuthBusy(false);
+      setAuthLoading(false);
     }
   }
 
-  async function handleVerifyPin(e: React.FormEvent) {
+  async function handlePinSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!challengeToken) return;
-    setPinError("");
-    setPinBusy(true);
+    setAuthError(null);
+    setAuthLoading(true);
     try {
       const res = await fetch("/api/su/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "verify_pin", challengeToken, pin }),
+        body: JSON.stringify({ step: "pin", email, password, pin }),
       });
       const json = await res.json();
       if (!res.ok) {
-        setPinError(json.error || "Invalid Secret PIN.");
+        setAuthError(json.error || "Invalid Secret PIN.");
         return;
       }
-      setChallengeToken(null);
-      await loadConfig();
+      setPinModalOpen(false);
+      setSessionEmail(json.email);
+      await refreshSnapshot();
     } catch {
-      setPinError("Network error verifying PIN.");
+      setAuthError("Network error while verifying Secret PIN.");
     } finally {
-      setPinBusy(false);
-    }
-  }
-
-  async function handleSaveRazorpay(e: React.FormEvent) {
-    e.preventDefault();
-    setRzpBusy(true);
-    setRzpMsg(null);
-    try {
-      const res = await fetch("/api/su/config", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "save_razorpay",
-          keyId,
-          keySecret,
-          webhookSecret,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setRzpMsg({ type: "err", text: json.error || "Failed to save Razorpay keys." });
-        return;
-      }
-      setKeyId(json.razorpay.keyId || "");
-      setKeySecret(json.razorpay.keySecretMasked || "");
-      setWebhookSecret(json.razorpay.webhookSecretMasked || "");
-      setRzpMsg({ type: "ok", text: "Razorpay keys & webhook secret saved securely." });
-    } finally {
-      setRzpBusy(false);
-    }
-  }
-
-  async function handleTestRazorpay() {
-    setRzpBusy(true);
-    setRzpMsg(null);
-    try {
-      const res = await fetch("/api/su/config", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "test_razorpay" }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setRzpMsg({ type: "err", text: json.error || "Razorpay connection test failed." });
-        return;
-      }
-      setRzpMsg({
-        type: "ok",
-        text: `${json.test.message} (Mode: ${String(json.test.mode).toUpperCase()})`,
-      });
-    } finally {
-      setRzpBusy(false);
+      setAuthLoading(false);
     }
   }
 
   async function handleLogout() {
-    await fetch("/api/su/auth", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "logout" }),
-    });
+    await fetch("/api/su/auth", { method: "DELETE" });
     setSessionEmail(null);
-    setData(null);
+    setSnapshot(null);
     setEmail("");
     setPassword("");
+    setPin("");
   }
 
-  if (!sessionEmail || !data) {
+  if (!sessionEmail || !snapshot) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F7F8FA] px-4 py-12 dark:bg-[#0b1120]">
-        <div className="w-full max-w-md rounded-2xl border border-[#EAECF0] bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="mb-6 text-center">
-            <div className="mx-auto mb-3 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-[#172033] text-white dark:bg-indigo-600">
+      <div className="min-h-screen bg-[#F7F8FA] dark:bg-slate-950 flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-2xl border border-[#EAECF0] dark:border-slate-800 bg-white dark:bg-slate-900 p-7 shadow-xl space-y-6">
+          <div className="flex items-center gap-3">
+            <div className="h-11 w-11 rounded-2xl bg-[#EEF4FF] dark:bg-blue-950/60 text-[#3478F6] flex items-center justify-center">
               <ShieldCheck className="h-6 w-6" />
             </div>
-            <h1 className="text-xl font-bold text-[#172033] dark:text-white">
-              Mera Vyapar — Super Admin (/su)
-            </h1>
-            <p className="mt-1 text-xs text-[#667085] dark:text-slate-400">
-              Platform administration, Razorpay gateway configuration & billing logs
-            </p>
+            <div>
+              <h1 className="text-lg font-bold text-[#101828] dark:text-slate-100">
+                Mera Vyapar Super Admin
+              </h1>
+              <p className="text-xs text-[#667085] dark:text-slate-400">
+                SaaS Control Panel • Two-step authorization required
+              </p>
+            </div>
           </div>
 
-          {authError && (
-            <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-200">
+          {authError && !pinModalOpen && (
+            <div className="rounded-xl bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2.5 text-xs text-[#B91C1C]">
               {authError}
             </div>
           )}
 
-          <form onSubmit={handleStep1} className="space-y-4">
+          <form onSubmit={handleStep1Submit} className="space-y-4">
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#667085]">
+              <label className="text-xs font-medium text-[#344054] dark:text-slate-300 block mb-1">
                 Super Admin Email
               </label>
-              <div className="relative">
-                <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#667085]" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="superadmin@meravyapar.in"
-                  className="h-10 w-full rounded-xl border border-[#EAECF0] bg-[#F7F8FA] pl-10 pr-3 text-sm text-[#172033] outline-none focus:border-indigo-500"
-                />
-              </div>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="admin@meravyapar.in"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-[#101828] dark:text-slate-100 outline-none focus:border-[#3478F6]"
+              />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#667085]">
+              <label className="text-xs font-medium text-[#344054] dark:text-slate-300 block mb-1">
                 Password
               </label>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#667085]" />
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter password"
-                  className="h-10 w-full rounded-xl border border-[#EAECF0] bg-[#F7F8FA] pl-10 pr-3 text-sm text-[#172033] outline-none focus:border-indigo-500"
-                />
-              </div>
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-[#101828] dark:text-slate-100 outline-none focus:border-[#3478F6]"
+              />
             </div>
 
-            <CustomButton type="submit" className="w-full" disabled={authBusy}>
-              {authBusy ? "Verifying..." : "Continue to Secret PIN →"}
+            <CustomButton
+              type="submit"
+              disabled={authLoading}
+              className="w-full h-11"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Lock className="h-4 w-4" />
+                {authLoading ? "Verifying..." : "Continue to Secret PIN"}
+              </span>
             </CustomButton>
           </form>
         </div>
 
-        {/* STEP 2: SECRET PIN MODAL POPUP */}
         <CustomModal
-          open={Boolean(challengeToken)}
-          onClose={() => setChallengeToken(null)}
+          open={pinModalOpen}
+          onClose={() => setPinModalOpen(false)}
           title="Enter Super Admin Secret PIN"
-          subtitle="Two-factor verification required to access /su"
+          subtitle="Step 2 of 2: Enter your hardware/security PIN to unlock SaaS controls."
         >
-          <form onSubmit={handleVerifyPin} className="space-y-4">
-            {pinError && (
-              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
-                {pinError}
+          <form onSubmit={handlePinSubmit} className="space-y-4">
+            {authError && (
+              <div className="rounded-xl bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2.5 text-xs text-[#B91C1C]">
+                {authError}
               </div>
             )}
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#667085]">
+              <label className="text-xs font-medium text-[#344054] dark:text-slate-300 block mb-1">
                 Secret PIN
               </label>
-              <div className="relative">
-                <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#667085]" />
-                <input
-                  type="password"
-                  required
-                  autoFocus
-                  value={pin}
-                  onChange={(e) => setPin(e.target.value)}
-                  placeholder="Enter Secret PIN"
-                  className="h-10 w-full rounded-xl border border-[#EAECF0] bg-[#F7F8FA] pl-10 pr-3 font-mono text-sm text-[#172033] outline-none focus:border-indigo-500"
-                />
-              </div>
+              <input
+                type="password"
+                required
+                autoFocus
+                value={pin}
+                onChange={(e) => setPin(e.target.value)}
+                placeholder="Enter Secret PIN"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono tracking-widest outline-none focus:border-[#3478F6]"
+              />
             </div>
             <div className="flex justify-end gap-2">
               <CustomButton
                 type="button"
                 variant="secondary"
-                onClick={() => setChallengeToken(null)}
+                onClick={() => setPinModalOpen(false)}
               >
                 Cancel
               </CustomButton>
-              <CustomButton type="submit" disabled={pinBusy}>
-                {pinBusy ? "Unlocking..." : "Verify PIN & Enter /su"}
+              <CustomButton
+                type="submit"
+                disabled={authLoading}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <KeyRound className="h-4 w-4" />
+                  {authLoading ? "Unlocking..." : "Unlock Super Admin"}
+                </span>
               </CustomButton>
             </div>
           </form>
@@ -301,221 +335,192 @@ export function SuPortalClient({
     );
   }
 
-  return (
-    <div className="min-h-screen bg-[#F7F8FA] px-4 py-6 dark:bg-[#0b1120] sm:px-8">
-      <div className="mx-auto max-w-6xl space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#EAECF0] bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#172033] text-white dark:bg-indigo-600">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold text-[#172033] dark:text-white">
-                Mera Vyapar — Super Admin Console (/su)
-              </h1>
-              <p className="text-xs text-[#667085]">Signed in as {sessionEmail}</p>
-            </div>
+  const currentNav = NAV_ITEMS.find((n) => n.id === activeSection) || NAV_ITEMS[0];
+
+  const renderSidebarContent = () => (
+    <div className="flex flex-col h-full">
+      <div className="px-4 py-4 border-b border-[#EAECF0] dark:border-slate-800 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="h-9 w-9 rounded-xl bg-[#3478F6] text-white flex items-center justify-center">
+            <ShieldCheck className="h-5 w-5" />
           </div>
-          <CustomButton variant="secondary" size="sm" onClick={handleLogout}>
-            <LogOut className="h-4 w-4" />
-            Logout
-          </CustomButton>
+          <div>
+            <p className="text-sm font-bold text-[#101828] dark:text-slate-100 leading-tight">
+              Mera Vyapar
+            </p>
+            <p className="text-[11px] font-medium text-[#3478F6]">Super Admin</p>
+          </div>
         </div>
+        <button
+          onClick={() => setMobileNavOpen(false)}
+          className="lg:hidden p-1.5 rounded-lg text-[#667085]"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
 
-        {/* Razorpay Configuration */}
-        <div className="rounded-2xl border border-[#EAECF0] bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <CreditCard className="h-5 w-5 text-indigo-600" />
-              <div>
-                <h2 className="text-base font-bold text-[#172033] dark:text-white">
-                  Razorpay Gateway & Webhook Configuration
-                </h2>
-                <p className="text-xs text-[#667085]">
-                  Webhook endpoint:{" "}
-                  <code className="rounded bg-[#F7F8FA] px-1.5 py-0.5 font-mono">
-                    /api/billing/razorpay/webhook
-                  </code>
-                </p>
-              </div>
-            </div>
-            <CustomBadge tone={data.razorpay.isConfigured ? "green" : "orange"}>
-              {data.razorpay.isConfigured ? "Configured" : "Not Configured"}
-            </CustomBadge>
-          </div>
-
-          {rzpMsg && (
-            <div
-              className={`mb-4 flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-medium ${
-                rzpMsg.type === "ok"
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200"
-                  : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-200"
+      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = activeSection === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => {
+                setActiveSection(item.id);
+                setMobileNavOpen(false);
+              }}
+              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition ${
+                active
+                  ? "bg-[#EEF4FF] dark:bg-blue-950/60 text-[#3478F6] font-semibold"
+                  : "text-[#475467] dark:text-slate-400 hover:bg-[#F9FAFB] dark:hover:bg-slate-800/60"
               }`}
             >
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              {rzpMsg.text}
-            </div>
-          )}
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="truncate">{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
-          <form onSubmit={handleSaveRazorpay} className="grid gap-4 sm:grid-cols-3">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#667085]">
-                Razorpay Key ID *
-              </label>
-              <input
-                required
-                value={keyId}
-                onChange={(e) => setKeyId(e.target.value)}
-                placeholder="rzp_test_xxxxxxxxxxxxx"
-                className="h-10 w-full rounded-xl border border-[#EAECF0] bg-[#F7F8FA] px-3 font-mono text-xs text-[#172033]"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#667085]">
-                Razorpay Key Secret
-              </label>
-              <input
-                type="password"
-                value={keySecret}
-                onChange={(e) => setKeySecret(e.target.value)}
-                placeholder="Enter Key Secret"
-                className="h-10 w-full rounded-xl border border-[#EAECF0] bg-[#F7F8FA] px-3 font-mono text-xs text-[#172033]"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#667085]">
-                Webhook Secret
-              </label>
-              <input
-                type="password"
-                value={webhookSecret}
-                onChange={(e) => setWebhookSecret(e.target.value)}
-                placeholder="Enter Webhook Secret"
-                className="h-10 w-full rounded-xl border border-[#EAECF0] bg-[#F7F8FA] px-3 font-mono text-xs text-[#172033]"
-              />
-            </div>
-            <div className="flex flex-wrap gap-2 sm:col-span-3">
-              <CustomButton type="submit" disabled={rzpBusy}>
-                <Save className="h-4 w-4" />
-                {rzpBusy ? "Saving..." : "Save Razorpay Keys"}
-              </CustomButton>
-              <CustomButton
-                type="button"
-                variant="secondary"
-                disabled={rzpBusy}
-                onClick={handleTestRazorpay}
-              >
-                <TestTube2 className="h-4 w-4" />
-                Test Razorpay Connection
-              </CustomButton>
-            </div>
-          </form>
+      <div className="p-3 border-t border-[#EAECF0] dark:border-slate-800 space-y-2">
+        <div className="px-2 py-1.5 rounded-xl bg-[#F9FAFB] dark:bg-slate-800/60">
+          <p className="text-[11px] text-[#667085]">Signed in as</p>
+          <p className="text-xs font-semibold text-[#101828] dark:text-slate-100 truncate">
+            {sessionEmail}
+          </p>
         </div>
+        <CustomButton
+          variant="secondary"
+          size="sm"
+          className="w-full"
+          onClick={handleLogout}
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <LogOut className="h-3.5 w-3.5" />
+            Logout
+          </span>
+        </CustomButton>
+      </div>
+    </div>
+  );
 
-        {/* Registered Businesses & Subscriptions */}
-        <div className="rounded-2xl border border-[#EAECF0] bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-          <div className="mb-4 flex items-center gap-2">
-            <Building2 className="h-5 w-5 text-indigo-600" />
-            <h2 className="text-base font-bold text-[#172033] dark:text-white">
-              Registered Businesses & Subscriptions ({data.businesses.length})
-            </h2>
+  return (
+    <div className="min-h-screen bg-[#F7F8FA] dark:bg-slate-950 text-[#101828] dark:text-slate-100 flex">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:block w-64 shrink-0 border-r border-[#EAECF0] dark:border-slate-800 bg-white dark:bg-slate-900">
+        {renderSidebarContent()}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-black/40"
+            onClick={() => setMobileNavOpen(false)}
+          />
+          <aside className="relative z-10 w-64 bg-white dark:bg-slate-900 h-full border-r border-[#EAECF0] dark:border-slate-800">
+            {renderSidebarContent()}
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="h-16 px-4 sm:px-6 border-b border-[#EAECF0] dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setMobileNavOpen(true)}
+              className="lg:hidden p-2 rounded-xl border border-[#EAECF0] dark:border-slate-800"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <div>
+              <h1 className="text-base sm:text-lg font-bold leading-tight">
+                {currentNav.label}
+              </h1>
+              <p className="text-[11px] text-[#667085] dark:text-slate-400">
+                Mera Vyapar SaaS Owner Control Plane
+              </p>
+            </div>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-[#EAECF0] font-semibold uppercase text-[#667085]">
-                  <th className="py-2 pr-4">Business</th>
-                  <th className="py-2 pr-4">Owner / Email</th>
-                  <th className="py-2 pr-4">Plan</th>
-                  <th className="py-2 pr-4">Status</th>
-                  <th className="py-2">Expiry</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#EAECF0]">
-                {data.businesses.map((b) => (
-                  <tr key={String(b.id)}>
-                    <td className="py-2.5 pr-4 font-semibold text-[#172033]">
-                      {String(b.name || "")}
-                    </td>
-                    <td className="py-2.5 pr-4 text-[#667085]">
-                      {String(b.owner_name || "—")} • {String(b.email || "—")}
-                    </td>
-                    <td className="py-2.5 pr-4">
-                      <CustomBadge tone="blue">
-                        {String(b.subscription_plan || "none")}
-                      </CustomBadge>
-                    </td>
-                    <td className="py-2.5 pr-4">
-                      <CustomBadge
-                        tone={
-                          b.subscription_status === "active"
-                            ? "green"
-                            : b.subscription_status === "trialing"
-                            ? "purple"
-                            : "orange"
-                        }
-                      >
-                        {String(b.subscription_status || "pending")}
-                      </CustomBadge>
-                    </td>
-                    <td className="py-2.5 text-[#667085]">
-                      {String(b.plan_expires_at || b.trial_ends_at || "—").slice(0, 10)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
 
-        {/* Subscription Payments */}
-        <div className="rounded-2xl border border-[#EAECF0] bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-          <h2 className="mb-4 text-base font-bold text-[#172033] dark:text-white">
-            Subscription Payment Logs ({data.payments.length})
-          </h2>
-          {data.payments.length === 0 ? (
-            <p className="text-xs text-[#667085]">No subscription payments recorded yet.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#EAECF0] font-semibold uppercase text-[#667085]">
-                    <th className="py-2 pr-4">Date</th>
-                    <th className="py-2 pr-4">Business</th>
-                    <th className="py-2 pr-4">Plan</th>
-                    <th className="py-2 pr-4">Amount</th>
-                    <th className="py-2 pr-4">Razorpay Payment ID</th>
-                    <th className="py-2">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#EAECF0]">
-                  {data.payments.map((p) => (
-                    <tr key={String(p.id)}>
-                      <td className="py-2.5 pr-4 text-[#667085]">
-                        {String(p.created_at || "").slice(0, 10)}
-                      </td>
-                      <td className="py-2.5 pr-4 font-medium text-[#172033]">
-                        {String(p.business_name || p.business_id)}
-                      </td>
-                      <td className="py-2.5 pr-4">{String(p.plan_id)}</td>
-                      <td className="py-2.5 pr-4 font-bold">
-                        ₹{(Number(p.amount_paise || 0) / 100).toLocaleString("en-IN")}
-                      </td>
-                      <td className="py-2.5 pr-4 font-mono text-[#667085]">
-                        {String(p.razorpay_payment_id || "—")}
-                      </td>
-                      <td className="py-2.5">
-                        <CustomBadge tone={p.status === "paid" ? "green" : "neutral"}>
-                          {String(p.status)}
-                        </CustomBadge>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          <div className="flex items-center gap-2">
+            <CustomBadge tone={snapshot.razorpay.isConfigured ? "green" : "orange"}>
+              Razorpay: {snapshot.razorpay.isConfigured ? "Live" : "Unconfigured"}
+            </CustomBadge>
+            <CustomButton
+              size="sm"
+              variant="secondary"
+              onClick={refreshSnapshot}
+              disabled={busy}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <RefreshCw className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} />
+                Refresh
+              </span>
+            </CustomButton>
+            <button
+              onClick={toggleDarkMode}
+              aria-label="Toggle Theme"
+              className="h-9 w-9 rounded-xl border border-[#EAECF0] dark:border-slate-800 flex items-center justify-center hover:bg-[#F9FAFB] dark:hover:bg-slate-800"
+            >
+              {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+          </div>
+        </header>
+
+        {toast && (
+          <div
+            className={`mx-4 sm:mx-6 mt-4 rounded-xl px-4 py-2.5 text-xs font-medium border ${
+              toast.type === "ok"
+                ? "bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]"
+                : "bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]"
+            }`}
+          >
+            {toast.msg}
+          </div>
+        )}
+
+        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
+          {activeSection === "overview" && <OverviewSection snapshot={snapshot} />}
+          {activeSection === "businesses" && (
+            <BusinessesSection snapshot={snapshot} callAction={callAction} busy={busy} />
           )}
-        </div>
+          {activeSection === "plans" && (
+            <PlansSection snapshot={snapshot} callAction={callAction} busy={busy} />
+          )}
+          {activeSection === "features" && (
+            <FeaturesSection snapshot={snapshot} callAction={callAction} busy={busy} />
+          )}
+          {activeSection === "coupons" && (
+            <CouponsSection snapshot={snapshot} callAction={callAction} busy={busy} />
+          )}
+          {activeSection === "subscriptions" && (
+            <SubscriptionsSection snapshot={snapshot} callAction={callAction} busy={busy} />
+          )}
+          {activeSection === "limits" && (
+            <LimitsAndRateSection snapshot={snapshot} callAction={callAction} busy={busy} />
+          )}
+          {activeSection === "payments" && (
+            <PaymentsSection snapshot={snapshot} callAction={callAction} busy={busy} />
+          )}
+          {activeSection === "reports" && <ReportsSection snapshot={snapshot} />}
+          {activeSection === "users" && (
+            <UsersSection snapshot={snapshot} callAction={callAction} busy={busy} />
+          )}
+          {activeSection === "tickets" && (
+            <TicketsSection snapshot={snapshot} callAction={callAction} busy={busy} />
+          )}
+          {activeSection === "announcements" && (
+            <AnnouncementsSection snapshot={snapshot} callAction={callAction} busy={busy} />
+          )}
+          {activeSection === "audit" && <AuditLogsSection snapshot={snapshot} />}
+          {activeSection === "health" && <HealthSection snapshot={snapshot} />}
+          {activeSection === "settings" && (
+            <SettingsSection snapshot={snapshot} callAction={callAction} busy={busy} />
+          )}
+        </main>
       </div>
     </div>
   );

@@ -2,6 +2,10 @@ import crypto from "node:crypto";
 import { recordAuditEvent } from "./audit-service";
 import { getDb } from "./db";
 import { getRazorpayCredentials } from "./su-service";
+import {
+  ensurePlatformCatalogSeeded,
+  validateAndReserveCoupon,
+} from "./su-control-service";
 
 export type SubscriptionPlanId = "none" | "trial" | "starter_499" | "pro_999";
 export type PaidPlanId = "starter_499" | "pro_999";
@@ -227,21 +231,119 @@ export function activateFreeTrial(
   return getSubscriptionState(businessId);
 }
 
+export type BillingCycle = "monthly" | "quarterly" | "half_yearly" | "annual";
+
+export function resolvePlanPricing(
+  planId: string,
+  billingCycle: BillingCycle = "monthly"
+): { name: string; priceInr: number; amountPaise: number } {
+  ensurePlatformCatalogSeeded();
+  const db = getDb();
+  const row = db
+    .prepare(
+      `SELECT name, monthly_price, quarterly_price, half_yearly_price, annual_price
+       FROM saas_plans WHERE slug = ? AND is_active = 1 LIMIT 1`
+    )
+    .get(planId) as
+    | {
+        name: string;
+        monthly_price: number;
+        quarterly_price: number;
+        half_yearly_price: number;
+        annual_price: number;
+      }
+    | undefined;
+
+  if (row) {
+    const priceInr =
+      billingCycle === "annual"
+        ? Number(row.annual_price || row.monthly_price * 12)
+        : billingCycle === "half_yearly"
+        ? Number(row.half_yearly_price || row.monthly_price * 6)
+        : billingCycle === "quarterly"
+        ? Number(row.quarterly_price || row.monthly_price * 3)
+        : Number(row.monthly_price);
+    return {
+      name: row.name,
+      priceInr,
+      amountPaise: Math.round(priceInr * 100),
+    };
+  }
+
+  const fallback = SUBSCRIPTION_PLANS[planId as Exclude<SubscriptionPlanId, "none">];
+  if (!fallback) {
+    throw new Error("Invalid paid subscription plan selected.");
+  }
+  return {
+    name: fallback.name,
+    priceInr: fallback.priceInr,
+    amountPaise: fallback.amountPaise,
+  };
+}
+
+export function applyCouponPreview(params: {
+  businessId: string;
+  planId: string;
+  billingCycle?: BillingCycle;
+  couponCode: string;
+}) {
+  const cycle = params.billingCycle || "monthly";
+  const pricing = resolvePlanPricing(params.planId, cycle);
+  const db = getDb();
+  const res = validateAndReserveCoupon(db, {
+    code: params.couponCode,
+    businessId: params.businessId,
+    planSlug: params.planId,
+    billingCycle: cycle,
+    orderAmountInr: pricing.priceInr,
+    reserve: false,
+  });
+  return {
+    planName: pricing.name,
+    originalInr: pricing.priceInr,
+    discountInr: res.discountInr,
+    finalInr: res.finalAmountInr,
+    couponCode: res.code,
+  };
+}
+
 export async function createRazorpayOrder(
   businessId: string,
   userId: string,
-  planId: PaidPlanId
+  planId: PaidPlanId,
+  options?: { billingCycle?: BillingCycle; couponCode?: string }
 ) {
   const { keyId, keySecret } = getRazorpayCredentials();
   if (!keyId || !keySecret) {
     throw new RazorpayConfigError();
   }
 
-  const plan = SUBSCRIPTION_PLANS[planId];
+  const billingCycle = options?.billingCycle || "monthly";
+  const plan = resolvePlanPricing(planId, billingCycle);
   if (!plan || plan.amountPaise <= 0) {
     throw new Error("Invalid paid subscription plan selected.");
   }
 
+  const db = getDb();
+  let finalInr = plan.priceInr;
+  let discountInr = 0;
+  let appliedCoupon: string | null = null;
+
+  if (options?.couponCode?.trim()) {
+    const res = validateAndReserveCoupon(db, {
+      code: options.couponCode,
+      businessId,
+      planSlug: planId,
+      billingCycle,
+      orderAmountInr: plan.priceInr,
+      reserve: true,
+    });
+    finalInr = res.finalAmountInr;
+    discountInr = res.discountInr;
+    appliedCoupon = res.code;
+  }
+
+  const finalPaise = Math.max(100, Math.round(finalInr * 100));
   const receipt = `mv_${businessId.slice(0, 10)}_${Date.now()}`;
   const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
 
@@ -252,13 +354,15 @@ export async function createRazorpayOrder(
       Authorization: `Basic ${authHeader}`,
     },
     body: JSON.stringify({
-      amount: plan.amountPaise,
+      amount: finalPaise,
       currency: "INR",
       receipt,
       notes: {
         businessId,
         userId,
         planId,
+        billingCycle,
+        couponCode: appliedCoupon || "",
       },
     }),
   });
@@ -274,12 +378,11 @@ export async function createRazorpayOrder(
     currency: string;
   };
 
-  const db = getDb();
   db.prepare(
     `INSERT INTO subscription_payments (
        id, business_id, user_id, plan_id, amount_paise, currency,
-       razorpay_order_id, status
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, 'created')`
+       razorpay_order_id, status, billing_cycle, coupon_code, discount_paise
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, 'created', ?, ?, ?)`
   ).run(
     `sub_${crypto.randomUUID()}`,
     businessId,
@@ -287,7 +390,10 @@ export async function createRazorpayOrder(
     planId,
     order.amount,
     order.currency || "INR",
-    order.id
+    order.id,
+    billingCycle,
+    appliedCoupon,
+    Math.round(discountInr * 100)
   );
 
   return {
@@ -297,6 +403,9 @@ export async function createRazorpayOrder(
     keyId,
     planId,
     planName: plan.name,
+    billingCycle,
+    couponCode: appliedCoupon,
+    discountInr,
   };
 }
 

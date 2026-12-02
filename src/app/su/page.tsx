@@ -1,11 +1,9 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { buildFullSuControlSnapshot } from "@/lib/su-control-service";
 import { SuPortalClient } from "@/components/su/su-portal-client";
-import {
-  getRazorpayConfigForAdmin,
-  getSuperAdminSession,
-  listPlatformBusinessesAndPayments,
-} from "@/lib/su-service";
+import type { SuControlSnapshot } from "@/components/su/su-types";
+import { getSuperAdminSession } from "@/lib/su-service";
 
 async function SuContent() {
   await connection();
@@ -14,16 +12,11 @@ async function SuContent() {
     return <SuPortalClient initialSessionEmail={null} initialData={null} />;
   }
 
-  const razorpay = getRazorpayConfigForAdmin();
-  const lists = listPlatformBusinessesAndPayments();
+  const snapshot = buildFullSuControlSnapshot(su.email) as unknown as SuControlSnapshot;
   return (
     <SuPortalClient
       initialSessionEmail={su.email}
-      initialData={{
-        adminEmail: su.email,
-        razorpay,
-        ...lists,
-      }}
+      initialData={snapshot}
     />
   );
 }

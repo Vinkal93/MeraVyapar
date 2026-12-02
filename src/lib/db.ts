@@ -992,6 +992,181 @@ function initSchema(db: DatabaseSync) {
       value TEXT NOT NULL,
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS saas_plans (
+      id TEXT PRIMARY KEY,
+      slug TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      short_description TEXT,
+      description TEXT,
+      badge TEXT,
+      display_order INTEGER NOT NULL DEFAULT 0,
+      is_recommended INTEGER NOT NULL DEFAULT 0,
+      is_popular INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      is_visible INTEGER NOT NULL DEFAULT 1,
+      monthly_price REAL NOT NULL DEFAULT 0,
+      quarterly_price REAL NOT NULL DEFAULT 0,
+      half_yearly_price REAL NOT NULL DEFAULT 0,
+      annual_price REAL NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'INR',
+      setup_fee REAL NOT NULL DEFAULT 0,
+      trial_days INTEGER NOT NULL DEFAULT 0,
+      grace_days INTEGER NOT NULL DEFAULT 3,
+      tax_rate REAL NOT NULL DEFAULT 18,
+      version INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_plan_versions (
+      id TEXT PRIMARY KEY,
+      plan_id TEXT NOT NULL REFERENCES saas_plans(id) ON DELETE CASCADE,
+      version INTEGER NOT NULL,
+      pricing_snapshot_json TEXT NOT NULL,
+      changed_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_features (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      description TEXT,
+      category TEXT NOT NULL,
+      feature_type TEXT NOT NULL DEFAULT 'boolean',
+      is_active INTEGER NOT NULL DEFAULT 1
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_plan_entitlements (
+      id TEXT PRIMARY KEY,
+      plan_id TEXT NOT NULL REFERENCES saas_plans(id) ON DELETE CASCADE,
+      feature_code TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      limit_value REAL,
+      UNIQUE(plan_id, feature_code)
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_coupons (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      description TEXT,
+      campaign_name TEXT,
+      discount_type TEXT NOT NULL DEFAULT 'percentage',
+      discount_value REAL NOT NULL DEFAULT 0,
+      max_discount_cap REAL,
+      min_order_amount REAL NOT NULL DEFAULT 0,
+      max_redemptions INTEGER,
+      max_per_business INTEGER NOT NULL DEFAULT 1,
+      redeemed_count INTEGER NOT NULL DEFAULT 0,
+      applicable_plans_json TEXT NOT NULL DEFAULT '[]',
+      applicable_cycles_json TEXT NOT NULL DEFAULT '[]',
+      new_customers_only INTEGER NOT NULL DEFAULT 0,
+      stackable INTEGER NOT NULL DEFAULT 0,
+      start_date TEXT,
+      expiry_date TEXT,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_coupon_redemptions (
+      id TEXT PRIMARY KEY,
+      coupon_id TEXT NOT NULL REFERENCES saas_coupons(id) ON DELETE CASCADE,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      subscription_payment_id TEXT,
+      discount_paise INTEGER NOT NULL DEFAULT 0,
+      redeemed_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_usage_overrides (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      feature_code TEXT NOT NULL,
+      limit_value REAL,
+      reason TEXT,
+      updated_by TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(business_id, feature_code)
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_addons (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      description TEXT,
+      price REAL NOT NULL DEFAULT 0,
+      billing_cycle TEXT NOT NULL DEFAULT 'monthly',
+      feature_code TEXT,
+      quota_increment REAL NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_rate_limit_policies (
+      id TEXT PRIMARY KEY,
+      endpoint_group TEXT NOT NULL UNIQUE,
+      max_requests INTEGER NOT NULL DEFAULT 60,
+      window_seconds INTEGER NOT NULL DEFAULT 60,
+      burst_limit INTEGER NOT NULL DEFAULT 10,
+      scope TEXT NOT NULL DEFAULT 'ip',
+      enforcement_mode TEXT NOT NULL DEFAULT 'block',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_support_tickets (
+      id TEXT PRIMARY KEY,
+      ticket_no TEXT NOT NULL UNIQUE,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      user_id TEXT,
+      subject TEXT NOT NULL,
+      description TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'general',
+      priority TEXT NOT NULL DEFAULT 'medium',
+      status TEXT NOT NULL DEFAULT 'open',
+      assigned_admin TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_support_replies (
+      id TEXT PRIMARY KEY,
+      ticket_id TEXT NOT NULL REFERENCES saas_support_tickets(id) ON DELETE CASCADE,
+      author_type TEXT NOT NULL DEFAULT 'admin',
+      author_name TEXT NOT NULL,
+      message TEXT NOT NULL,
+      is_internal_note INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_announcements (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      message TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'info',
+      target_audience TEXT NOT NULL DEFAULT 'all',
+      target_plan TEXT,
+      priority TEXT NOT NULL DEFAULT 'normal',
+      start_date TEXT,
+      end_date TEXT,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_platform_audit_logs (
+      id TEXT PRIMARY KEY,
+      actor_email TEXT NOT NULL,
+      action TEXT NOT NULL,
+      target_type TEXT NOT NULL,
+      target_id TEXT,
+      business_id TEXT,
+      before_json TEXT,
+      after_json TEXT,
+      reason TEXT,
+      correlation_id TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   ensureColumns(db, "businesses", [
@@ -1037,6 +1212,25 @@ function initSchema(db: DatabaseSync) {
     { name: "razorpay_subscription_id", def: "TEXT" },
     { name: "company_code", def: "TEXT" },
     { name: "parent_company_id", def: "TEXT" },
+    { name: "verification_status", def: "TEXT NOT NULL DEFAULT 'verified'" },
+    { name: "suspension_reason", def: "TEXT" },
+    { name: "suspended_at", def: "TEXT" },
+    { name: "last_active_at", def: "TEXT" },
+  ]);
+
+  ensureColumns(db, "users", [
+    { name: "status", def: "TEXT NOT NULL DEFAULT 'active'" },
+    { name: "phone", def: "TEXT" },
+    { name: "last_active_at", def: "TEXT" },
+  ]);
+
+  ensureColumns(db, "subscription_payments", [
+    { name: "billing_cycle", def: "TEXT NOT NULL DEFAULT 'monthly'" },
+    { name: "coupon_code", def: "TEXT" },
+    { name: "discount_paise", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "refunded_paise", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "gateway", def: "TEXT NOT NULL DEFAULT 'razorpay'" },
+    { name: "notes", def: "TEXT" },
   ]);
 
   ensureColumns(db, "business_members", [
