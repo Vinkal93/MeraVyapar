@@ -84,6 +84,7 @@ export function SuPortalClient({
   // Two-step auth state
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [challengeToken, setChallengeToken] = useState("");
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pin, setPin] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
@@ -169,13 +170,14 @@ export function SuPortalClient({
       const res = await fetch("/api/su/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ step: "credentials", email, password }),
+        body: JSON.stringify({ action: "step1", email, password }),
       });
       const json = await res.json();
       if (!res.ok) {
         setAuthError(json.error || "Invalid credentials.");
         return;
       }
+      setChallengeToken(String(json.challengeToken || ""));
       setPin("");
       setPinModalOpen(true);
     } catch {
@@ -193,7 +195,7 @@ export function SuPortalClient({
       const res = await fetch("/api/su/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ step: "pin", email, password, pin }),
+        body: JSON.stringify({ action: "verify_pin", challengeToken, pin }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -201,7 +203,7 @@ export function SuPortalClient({
         return;
       }
       setPinModalOpen(false);
-      setSessionEmail(json.email);
+      setSessionEmail(email.trim().toLowerCase());
       await refreshSnapshot();
     } catch {
       setAuthError("Network error while verifying Secret PIN.");
@@ -211,11 +213,16 @@ export function SuPortalClient({
   }
 
   async function handleLogout() {
-    await fetch("/api/su/auth", { method: "DELETE" });
+    await fetch("/api/su/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "logout" }),
+    });
     setSessionEmail(null);
     setSnapshot(null);
     setEmail("");
     setPassword("");
+    setChallengeToken("");
     setPin("");
   }
 
