@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
+  ArrowLeftRight,
   ArrowRight,
   BarChart3,
   Boxes,
@@ -51,6 +52,7 @@ const MENU_ITEMS: NavMenuItem[] = [
   { label: "Customers", href: "/customers", icon: Users, permission: "customers:view" },
   { label: "Suppliers", href: "/suppliers", icon: Truck, permission: "suppliers:view" },
   { label: "Accounts", href: "/accounts", icon: Landmark, permission: "accounts:view" },
+  { label: "Transactions", href: "/transactions", icon: ArrowLeftRight, permission: "dashboard:view" },
   { label: "Reports", href: "/reports", icon: BarChart3, permission: "reports:view" },
   { label: "GST & Tax", href: "/gst-tax", icon: FileSpreadsheet, permission: "gst:view" },
   { label: "Company Admin", href: "/company", icon: Building2, permission: "company:view" },
@@ -176,12 +178,12 @@ export function AppSidebar({
                   key={item.href}
                   href={item.href}
                   onClick={isMobile ? onCloseMobile : undefined}
-                  className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] transition-all duration-150 ${
+                  className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-[13px] transition-all duration-150 active:scale-[0.98] focus:outline-none ${
                     isCompact ? "justify-center px-0" : ""
                   } ${
                     isActive
-                      ? "bg-[#F7F8FA] font-semibold text-[#172033] border border-[#EAECF0] shadow-2xs dark:bg-slate-800/90 dark:text-white dark:border-slate-700"
-                      : "font-medium text-[#667085] hover:bg-[#F7F8FA]/70 hover:text-[#172033] dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-white"
+                      ? "bg-[#F7F8FA] font-semibold text-[#172033] border-[#EAECF0] shadow-2xs dark:bg-slate-800/90 dark:text-white dark:border-slate-700"
+                      : "border-transparent font-medium text-[#667085] hover:bg-[#F7F8FA]/70 hover:text-[#172033] dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-white"
                   }`}
                 >
                   <Icon

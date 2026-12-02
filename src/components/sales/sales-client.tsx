@@ -78,6 +78,7 @@ export interface SalesInitialPayload {
     enabledPaymentMethods: string[];
     roundOffEnabled: boolean;
     allowNegativeStock: boolean;
+    gstEnabled?: boolean;
   };
 }
 
@@ -192,7 +193,7 @@ export function SalesClient({
         items: cart.map((c) => ({
           quantity: c.quantity,
           unitPrice: c.unitPrice,
-          gstRate: c.gstRate,
+          gstRate: data.settings.gstEnabled === false ? 0 : c.gstRate,
           taxInclusive: c.taxInclusive,
         })),
         discountType,

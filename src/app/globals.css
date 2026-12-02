@@ -72,11 +72,12 @@ html.dark .bg-white {
   background-color: #111827 !important;
 }
 
+html.dark .bg-white\/95,
 html.dark .bg-white\/92,
 html.dark .bg-white\/80,
 html.dark .bg-white\/75,
 html.dark .bg-white\/60 {
-  background-color: rgba(17, 24, 39, 0.88) !important;
+  background-color: rgba(17, 24, 39, 0.92) !important;
 }
 
 html.dark .bg-\[\#F7F8FA\],
@@ -218,7 +219,47 @@ section[id] {
   scroll-margin-top: 5.5rem;
 }
 
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
 :focus-visible {
   outline: 2px solid var(--accent-blue);
   outline-offset: 2px;
+}
+
+/* Sleek Custom Scrollbar */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.65);
+}
+
+html.dark * {
+  scrollbar-color: rgba(71, 85, 105, 0.7) transparent;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: rgba(71, 85, 105, 0.7);
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.9);
 }

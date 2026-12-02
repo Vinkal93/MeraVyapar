@@ -265,10 +265,62 @@ export function listWarehouses(companyBusinessId: string): Array<Record<string, 
   const db = getDb();
   const rows = db
     .prepare(
-      "SELECT * FROM warehouses WHERE company_business_id = ? AND is_active = 1 ORDER BY is_primary DESC, name ASC"
+      `SELECT w.*, COALESCE(SUM(ws.quantity), 0) as total_stock
+       FROM warehouses w
+       LEFT JOIN warehouse_stock ws ON ws.warehouse_id = w.id
+       WHERE w.company_business_id = ? AND w.is_active = 1
+       GROUP BY w.id
+       ORDER BY w.is_primary DESC, w.name ASC`
     )
     .all(companyBusinessId) as Array<Record<string, unknown>>;
   return rows.map((r) => ({ ...r }));
+}
+
+export function createWarehouse(
+  companyBusinessId: string,
+  actorId: string,
+  actorName: string,
+  actorRole: string,
+  input: { name: string; code?: string; address?: string; city?: string; state?: string }
+) {
+  const name = input.name?.trim();
+  if (!name) throw new Error("Warehouse name is required.");
+  const db = getDb();
+  const existingCount = (
+    db
+      .prepare("SELECT COUNT(*) as cnt FROM warehouses WHERE company_business_id = ?")
+      .get(companyBusinessId) as { cnt: number }
+  ).cnt;
+  const code = input.code?.trim().toUpperCase() || `WH-${String(existingCount + 1).padStart(2, "0")}`;
+  const id = `wh_${crypto.randomUUID()}`;
+
+  db.prepare(
+    `INSERT INTO warehouses (id, company_business_id, name, code, address, city, state, is_primary, is_active)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`
+  ).run(
+    id,
+    companyBusinessId,
+    name,
+    code,
+    input.address?.trim() || null,
+    input.city?.trim() || null,
+    input.state?.trim() || null,
+    existingCount === 0 ? 1 : 0
+  );
+
+  recordAuditEvent(db, {
+    businessId: companyBusinessId,
+    userId: actorId,
+    userName: actorName,
+    userRole: actorRole,
+    module: "inventory",
+    actionType: "Warehouse Created",
+    entityType: "warehouse",
+    entityId: id,
+    description: `Created warehouse ${name} (${code})`,
+  });
+
+  return { id, name, code };
 }
 
 export function listCompanyBranches(companyBusinessId: string): Array<Record<string, unknown>> {

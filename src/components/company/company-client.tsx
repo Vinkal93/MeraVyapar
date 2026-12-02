@@ -51,6 +51,7 @@ interface WarehouseRow {
   city?: string;
   state?: string;
   is_primary?: number;
+  total_stock?: number;
 }
 
 interface CentralInventoryItem {
@@ -170,6 +171,16 @@ export function CompanyClient({
     reason: "Factory production inward",
   });
 
+  // Add Warehouse Modal
+  const [showWarehouseModal, setShowWarehouseModal] = useState(false);
+  const [whForm, setWhForm] = useState({
+    name: "",
+    code: "",
+    city: "",
+    state: "Maharashtra",
+    address: "",
+  });
+
   // Breakdown Modal for Central Inventory product
   const [selectedProduct, setSelectedProduct] = useState<CentralInventoryItem | null>(null);
 
@@ -271,6 +282,29 @@ export function CompanyClient({
         return;
       }
       showToast(active ? "Branch access activated" : "Branch access revoked", "success");
+      await refreshAll();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCreateWarehouse(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await fetch("/api/company", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "create_warehouse", ...whForm }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Failed to create warehouse.", "error");
+        return;
+      }
+      setShowWarehouseModal(false);
+      setWhForm({ name: "", code: "", city: "", state: "Maharashtra", address: "" });
+      showToast("Warehouse created successfully!", "success");
       await refreshAll();
     } finally {
       setBusy(false);
@@ -832,8 +866,53 @@ export function CompanyClient({
 
       {/* TAB 3: CENTRAL INVENTORY */}
       {activeTab === "inventory" && (
-        <ChartCard
-          title="Central Inventory & Consolidated Stock"
+        <div className="space-y-5">
+          <ChartCard
+            title="Factory & Central Warehouses"
+            action={
+              <CustomButton size="sm" variant="secondary" onClick={() => setShowWarehouseModal(true)}>
+                <Plus className="h-4 w-4" />
+                Add Warehouse
+              </CustomButton>
+            }
+          >
+            {overview.warehouses.length === 0 ? (
+              <EmptyState
+                title="No warehouses yet"
+                description="Add a factory or regional warehouse to store and dispatch central stock."
+                action={
+                  <CustomButton size="sm" onClick={() => setShowWarehouseModal(true)}>
+                    Add Warehouse
+                  </CustomButton>
+                }
+              />
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {overview.warehouses.map((w) => (
+                  <div
+                    key={w.id}
+                    className="rounded-xl border border-[#EAECF0] bg-[#F7F8FA] p-4"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#172033]">{w.name}</span>
+                      <CustomBadge tone={w.is_primary ? "blue" : "neutral"}>
+                        {w.code}
+                      </CustomBadge>
+                    </div>
+                    <p className="mt-1 text-xs text-[#667085]">
+                      {[w.city, w.state].filter(Boolean).join(", ") || "Central Location"}
+                    </p>
+                    <p className="mt-2 text-sm font-bold text-[#172033]">
+                      {Number(w.total_stock ?? 0).toLocaleString("en-IN")} units in stock
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </ChartCard>
+
+          <ChartCard
+            title="Central Inventory & Consolidated Stock"
           action={
             <CustomButton size="sm" onClick={() => setShowStockModal(true)}>
               <Plus className="h-4 w-4" />
@@ -898,7 +977,8 @@ export function CompanyClient({
               </table>
             </div>
           )}
-        </ChartCard>
+          </ChartCard>
+        </div>
       )}
 
       {/* TAB 4: STOCK TRANSFERS */}
@@ -1190,6 +1270,75 @@ export function CompanyClient({
             </CustomButton>
             <CustomButton type="submit" disabled={busy}>
               {busy ? "Creating..." : "Create Shop & Issue Credentials"}
+            </CustomButton>
+          </div>
+        </form>
+      </CustomModal>
+
+      {/* MODAL: ADD WAREHOUSE */}
+      <CustomModal
+        open={showWarehouseModal}
+        onClose={() => setShowWarehouseModal(false)}
+        title="Add Factory / Regional Warehouse"
+      >
+        <form onSubmit={handleCreateWarehouse} className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className={labelCls}>Warehouse Name *</label>
+              <input
+                required
+                className={inputCls}
+                value={whForm.name}
+                onChange={(e) => setWhForm({ ...whForm, name: e.target.value })}
+                placeholder="North Zone Hub"
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Code (Optional)</label>
+              <input
+                className={inputCls}
+                value={whForm.code}
+                onChange={(e) => setWhForm({ ...whForm, code: e.target.value.toUpperCase() })}
+                placeholder="WH-02"
+              />
+            </div>
+            <div>
+              <label className={labelCls}>City</label>
+              <input
+                className={inputCls}
+                value={whForm.city}
+                onChange={(e) => setWhForm({ ...whForm, city: e.target.value })}
+                placeholder="Pune"
+              />
+            </div>
+            <div>
+              <label className={labelCls}>State</label>
+              <input
+                className={inputCls}
+                value={whForm.state}
+                onChange={(e) => setWhForm({ ...whForm, state: e.target.value })}
+              />
+            </div>
+          </div>
+          <div>
+            <label className={labelCls}>Address</label>
+            <input
+              className={inputCls}
+              value={whForm.address}
+              onChange={(e) => setWhForm({ ...whForm, address: e.target.value })}
+              placeholder="Plot 14, Industrial Estate"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-3">
+            <CustomButton
+              type="button"
+              variant="secondary"
+              onClick={() => setShowWarehouseModal(false)}
+            >
+              Cancel
+            </CustomButton>
+            <CustomButton type="submit" disabled={busy}>
+              {busy ? "Creating..." : "Create Warehouse"}
             </CustomButton>
           </div>
         </form>

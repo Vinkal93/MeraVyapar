@@ -494,6 +494,33 @@ export function SettingsClient({
                     </p>
                   </div>
                 </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EAECF0] bg-[#F7F8FA] p-4">
+                  <div>
+                    <p className="text-[13px] font-semibold text-[#172033]">
+                      Enable GST on Sales & Billing
+                    </p>
+                    <p className="text-[12px] text-[#667085]">
+                      Turn off to create non-GST bills (0% GST calculated on Sales).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!canManage || saving}
+                    onClick={() => {
+                      const next = Number(prefs.gst_enabled ?? 1) ? 0 : 1;
+                      setPrefs({ ...prefs, gst_enabled: next });
+                      void saveScope("preferences", { ...prefs, gst_enabled: next });
+                    }}
+                    className={`inline-flex h-9 items-center rounded-xl px-4 text-[12px] font-semibold transition cursor-pointer ${
+                      Number(prefs.gst_enabled ?? 1)
+                        ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                        : "bg-slate-200 text-slate-800 hover:bg-slate-300 dark:bg-slate-700 dark:text-slate-100"
+                    }`}
+                  >
+                    {Number(prefs.gst_enabled ?? 1) ? "GST Enabled (ON)" : "GST Disabled (OFF)"}
+                  </button>
+                </div>
               </div>
             ) : null}
 

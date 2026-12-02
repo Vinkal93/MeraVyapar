@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertPermission, getSessionContext } from "@/lib/auth";
 import {
   adjustWarehouseStock,
+  createWarehouse,
   getCentralInventory,
   getCompanyOverview,
   listWarehouses,
@@ -41,11 +42,34 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = (await req.json()) as {
+      action?: string;
+      name?: string;
+      code?: string;
+      address?: string;
+      city?: string;
+      state?: string;
       warehouseId?: string;
       productId?: string;
       quantityChange?: number;
       reason?: string;
     };
+
+    if (body.action === "create_warehouse") {
+      const warehouse = createWarehouse(
+        ctx.activeBusiness.id,
+        ctx.user.id,
+        ctx.user.name,
+        ctx.activeBusiness.role,
+        {
+          name: String(body.name || ""),
+          code: body.code ? String(body.code) : undefined,
+          address: body.address ? String(body.address) : undefined,
+          city: body.city ? String(body.city) : undefined,
+          state: body.state ? String(body.state) : undefined,
+        }
+      );
+      return NextResponse.json({ success: true, warehouse }, { status: 201 });
+    }
 
     const result = adjustWarehouseStock(
       ctx.activeBusiness.id,

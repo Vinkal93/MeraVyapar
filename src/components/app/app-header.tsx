@@ -175,14 +175,14 @@ export function AppHeader({
 
   return (
     <>
-      <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-[#EAECF0] bg-white/95 backdrop-blur-sm px-4 sm:px-6">
+      <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-[#EAECF0] bg-white/95 backdrop-blur-sm px-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900/95">
         {/* Left: Mobile Menu + Global Search */}
         <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
           <button
             type="button"
             onClick={onOpenMobileMenu}
             aria-label="Open navigation menu"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#EAECF0] bg-white text-[#172033] lg:hidden cursor-pointer"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#EAECF0] bg-white text-[#172033] lg:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 cursor-pointer"
           >
             <Menu className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -190,15 +190,15 @@ export function AppHeader({
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="flex h-10 min-w-0 flex-1 max-w-[380px] items-center justify-between gap-2 rounded-xl border border-[#EAECF0] bg-[#F7F8FA] px-3 text-left text-[13px] text-[#98A2B3] transition-colors hover:border-[#D0D5DD] hover:bg-white cursor-pointer"
+            className="flex h-10 min-w-0 flex-1 max-w-[380px] items-center justify-between gap-2 rounded-xl border border-[#EAECF0] bg-[#F7F8FA] px-3 text-left text-[13px] text-[#98A2B3] transition-colors hover:border-[#D0D5DD] hover:bg-white dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:bg-slate-800 cursor-pointer"
           >
             <span className="flex items-center gap-2 truncate">
-              <Search className="h-4 w-4 shrink-0 text-[#667085]" aria-hidden="true" />
+              <Search className="h-4 w-4 shrink-0 text-[#667085] dark:text-slate-400" aria-hidden="true" />
               <span className="truncate">
                 Search anything... (e.g. sales, product, customer)
               </span>
             </span>
-            <kbd className="hidden sm:inline-flex shrink-0 items-center rounded-md border border-[#EAECF0] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#667085]">
+            <kbd className="hidden sm:inline-flex shrink-0 items-center rounded-md border border-[#EAECF0] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#667085] dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300">
               Ctrl + K
             </kbd>
           </button>
@@ -212,7 +212,7 @@ export function AppHeader({
             onClick={toggleDarkMode}
             aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
             title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#EAECF0] bg-white text-[#172033] hover:bg-[#F7F8FA] cursor-pointer"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#EAECF0] bg-white text-[#172033] hover:bg-[#F7F8FA] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 cursor-pointer"
           >
             {darkMode ? (
               <Sun className="h-4 w-4 text-[#F59E0B]" aria-hidden="true" />
@@ -228,7 +228,7 @@ export function AppHeader({
               onClick={() => setNotifOpen((prev) => !prev)}
               aria-label="Notifications"
               aria-expanded={notifOpen}
-              className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#EAECF0] bg-white text-[#172033] hover:bg-[#F7F8FA] cursor-pointer"
+              className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#EAECF0] bg-white text-[#172033] hover:bg-[#F7F8FA] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 cursor-pointer"
             >
               <Bell className="h-4 w-4" aria-hidden="true" />
               {unreadCount > 0 && (
@@ -303,7 +303,7 @@ export function AppHeader({
               type="button"
               onClick={() => setProfileOpen((prev) => !prev)}
               aria-expanded={profileOpen}
-              className="flex items-center gap-2 rounded-xl border border-[#EAECF0] bg-white py-1 pl-1.5 pr-2.5 hover:bg-[#F7F8FA] cursor-pointer"
+              className="flex items-center gap-2 rounded-xl border border-[#EAECF0] bg-white py-1 pl-1.5 pr-2.5 hover:bg-[#F7F8FA] dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 cursor-pointer"
             >
               <CustomAvatar name={session.user.name} size="sm" />
               <span className="hidden sm:inline text-[13px] font-semibold text-[#172033]">

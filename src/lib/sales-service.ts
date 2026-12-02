@@ -217,7 +217,8 @@ export function createSalesInvoice(
       `SELECT name, COALESCE(invoice_prefix, 'INV') as invoice_prefix,
               COALESCE(next_invoice_seq, 1008) as next_invoice_seq,
               COALESCE(allow_negative_stock, 0) as allow_negative_stock,
-              COALESCE(round_off_enabled, 1) as round_off_enabled
+              COALESCE(round_off_enabled, 1) as round_off_enabled,
+              COALESCE(gst_enabled, 1) as gst_enabled
        FROM businesses WHERE id = ?`
     )
     .get(businessId) as
@@ -227,6 +228,7 @@ export function createSalesInvoice(
         next_invoice_seq: number;
         allow_negative_stock: number;
         round_off_enabled: number;
+        gst_enabled: number;
       }
     | undefined;
 
@@ -311,7 +313,7 @@ export function createSalesInvoice(
         unitPrice: finalUnitPrice,
         costPrice: prod.cost_price,
         discountAmount: Math.max(0, Number(item.discountAmount ?? 0)),
-        gstRate: prod.gst_rate,
+        gstRate: biz.gst_enabled ? prod.gst_rate : 0,
         taxInclusive: Boolean(prod.tax_inclusive),
         isCustom: false,
       });
@@ -331,7 +333,7 @@ export function createSalesInvoice(
         unitPrice: price,
         costPrice: 0,
         discountAmount: Math.max(0, Number(item.discountAmount ?? 0)),
-        gstRate: Math.max(0, Number(item.gstRate ?? 0)),
+        gstRate: biz.gst_enabled ? Math.max(0, Number(item.gstRate ?? 0)) : 0,
         taxInclusive: Boolean(item.taxInclusive),
         isCustom: true,
       });

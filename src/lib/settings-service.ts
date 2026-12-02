@@ -168,6 +168,7 @@ export function getBusinessPreferences(
     currency: biz.currency,
     allow_negative_stock: biz.allow_negative_stock,
     round_off_enabled: biz.round_off_enabled,
+    gst_enabled: biz.gst_enabled ?? 1,
     enabled_payment_methods: biz.enabled_payment_methods,
   };
 }
@@ -381,6 +382,13 @@ export function updateBusinessPreferences(
     userId,
     businessId
   );
+
+  if (input.gst_enabled !== undefined) {
+    db.prepare("UPDATE businesses SET gst_enabled = ? WHERE id = ?").run(
+      input.gst_enabled ? 1 : 0,
+      businessId
+    );
+  }
 
   recordAuditEvent(db, {
     businessId,

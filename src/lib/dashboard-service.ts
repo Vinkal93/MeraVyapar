@@ -119,6 +119,12 @@ export function calcPctChange(current: number, previous: number): number | null 
   return Math.round(((current - previous) / Math.abs(previous)) * 1000) / 10;
 }
 
+export interface DashboardBreakdownItem {
+  label: string;
+  value: string;
+  note?: string;
+}
+
 export interface DashboardSummaryResult {
   bounds: DateBounds;
   totalSales: number;
@@ -129,12 +135,20 @@ export interface DashboardSummaryResult {
   netProfit: number;
   profitChangePct: number | null;
   profitProvisional: boolean;
+  exTaxSales: number;
+  totalCogs: number;
+  totalExpenses: number;
   totalStockItems: number;
   totalStockUnits: number;
   salesSparkline: number[];
   purchaseSparkline: number[];
   profitSparkline: number[];
   stockSparkline: number[];
+  breakdowns: {
+    sales: DashboardBreakdownItem[];
+    purchases: DashboardBreakdownItem[];
+    stock: DashboardBreakdownItem[];
+  };
 }
 
 function queryPeriodTotals(businessId: string, start: string, end: string) {
@@ -144,7 +158,7 @@ function queryPeriodTotals(businessId: string, start: string, end: string) {
     .prepare(
       `SELECT
          COALESCE(SUM(total_amount - return_amount), 0) as net_sales,
-         COALESCE(SUM(subtotal - return_amount), 0) as ex_tax_sales,
+         COALESCE(SUM(subtotal - discount_amount - return_amount), 0) as ex_tax_sales,
          COUNT(*) as bill_count
        FROM sales_invoices
        WHERE business_id = ?
@@ -198,6 +212,9 @@ function queryPeriodTotals(businessId: string, start: string, end: string) {
 
   return {
     netSales: salesRow.net_sales,
+    exTaxSales: salesRow.ex_tax_sales,
+    totalCogs: cogsRow.total_cogs,
+    totalExpenses: expenseRow.total_expenses,
     billCount: salesRow.bill_count,
     netPurchase: purchaseRow.net_purchase,
     netProfit,
@@ -249,6 +266,48 @@ export function getDashboardSummary(
   const salesSparkline = dailySales.map((r) => r.total);
   const purchaseSparkline = dailyPurchases.map((r) => r.total);
 
+  const salesBreakdownRows = db
+    .prepare(
+      `SELECT invoice_no, customer_name, invoice_date, (total_amount - return_amount) as amt
+       FROM sales_invoices
+       WHERE business_id = ? AND status = 'confirmed' AND invoice_date BETWEEN ? AND ?
+       ORDER BY created_at DESC LIMIT 8`
+    )
+    .all(businessId, bounds.start, bounds.end) as Array<{
+    invoice_no: string;
+    customer_name: string;
+    invoice_date: string;
+    amt: number;
+  }>;
+
+  const purchaseBreakdownRows = db
+    .prepare(
+      `SELECT bill_no, supplier_name, bill_date, (total_amount - return_amount) as amt
+       FROM purchase_invoices
+       WHERE business_id = ? AND status = 'confirmed' AND bill_date BETWEEN ? AND ?
+       ORDER BY created_at DESC LIMIT 8`
+    )
+    .all(businessId, bounds.start, bounds.end) as Array<{
+    bill_no: string;
+    supplier_name: string;
+    bill_date: string;
+    amt: number;
+  }>;
+
+  const stockBreakdownRows = db
+    .prepare(
+      `SELECT name, sku, stock_qty, unit
+       FROM products
+       WHERE business_id = ? AND is_active = 1
+       ORDER BY stock_qty DESC LIMIT 8`
+    )
+    .all(businessId) as Array<{
+    name: string;
+    sku: string;
+    stock_qty: number;
+    unit: string;
+  }>;
+
   return {
     bounds,
     totalSales: current.netSales,
@@ -259,12 +318,31 @@ export function getDashboardSummary(
     netProfit: current.netProfit,
     profitChangePct: calcPctChange(current.netProfit, previous.netProfit),
     profitProvisional: current.profitProvisional,
+    exTaxSales: current.exTaxSales,
+    totalCogs: current.totalCogs,
+    totalExpenses: current.totalExpenses,
     totalStockItems: stockRow.sku_count,
     totalStockUnits: stockRow.total_units,
     salesSparkline,
     purchaseSparkline,
     profitSparkline: salesSparkline.map((v) => Math.round(v * 0.3)),
     stockSparkline: [stockRow.sku_count],
+    breakdowns: {
+      sales: salesBreakdownRows.map((r) => ({
+        label: `${r.invoice_no} • ${r.customer_name}`,
+        value: `₹${Math.round(r.amt).toLocaleString("en-IN")}`,
+        note: r.invoice_date,
+      })),
+      purchases: purchaseBreakdownRows.map((r) => ({
+        label: `${r.bill_no} • ${r.supplier_name}`,
+        value: `₹${Math.round(r.amt).toLocaleString("en-IN")}`,
+        note: r.bill_date,
+      })),
+      stock: stockBreakdownRows.map((r) => ({
+        label: `${r.name} (${r.sku})`,
+        value: `${r.stock_qty} ${r.unit || "pcs"}`,
+      })),
+    },
   };
 }
 

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Printer } from "lucide-react";
+import { Download, Printer } from "lucide-react";
+import { downloadInvoicePdf } from "@/lib/pdf-invoice";
 import { CustomModal } from "@/components/ui/custom-modal";
 import {
   CustomButton,
@@ -100,13 +101,6 @@ export function InvoicePreviewModal({
     };
   }, [open, invoiceId]);
 
-  const widthClass =
-    format === "thermal58"
-      ? "max-w-[260px] mx-auto font-mono text-[11px]"
-      : format === "thermal80"
-        ? "max-w-[340px] mx-auto font-mono text-[12px]"
-        : "w-full text-[13px]";
-
   return (
     <CustomModal
       open={open}
@@ -139,13 +133,23 @@ export function InvoicePreviewModal({
           ))}
         </div>
 
-        <CustomButton
-          onClick={() => window.print()}
-          disabled={!data}
-        >
-          <Printer className="h-4 w-4" aria-hidden="true" />
-          <span>Print / Save PDF</span>
-        </CustomButton>
+        <div className="flex items-center gap-2">
+          <CustomButton
+            variant="secondary"
+            onClick={() => window.print()}
+            disabled={!data}
+          >
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            <span>Print</span>
+          </CustomButton>
+          <CustomButton
+            onClick={() => data && downloadInvoicePdf(data)}
+            disabled={!data}
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            <span>Download PDF</span>
+          </CustomButton>
+        </div>
       </div>
 
       {loading ? (
