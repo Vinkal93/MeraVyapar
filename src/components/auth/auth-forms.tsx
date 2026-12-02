@@ -8,7 +8,6 @@ import {
   getRedirectResult,
   sendEmailVerification,
   signInWithEmailAndPassword,
-  signInWithPopup,
   signInWithRedirect,
   updateProfile,
 } from "firebase/auth";
@@ -117,10 +116,11 @@ export function LoginForm() {
 
   useEffect(() => {
     initFirebaseAnalytics().catch(() => {});
-    // Handle Google redirect fallback result if returning from signInWithRedirect
+    // Handle Google redirect sign-in result cleanly with zero COOP popup warnings
     getRedirectResult(firebaseAuth)
       .then(async (cred) => {
         if (!cred) return;
+        setLoading(true);
         const idToken = await cred.user.getIdToken();
         const redirectTo = await exchangeFirebaseToken(idToken, { rememberMe: true });
         router.push(redirectTo);
@@ -128,6 +128,9 @@ export function LoginForm() {
       })
       .catch((err) => {
         if (err) setError(formatFirebaseError(err));
+      })
+      .finally(() => {
+        setLoading(false);
       });
   }, [router]);
 
@@ -160,22 +163,9 @@ export function LoginForm() {
     setError(null);
 
     try {
-      const cred = await signInWithPopup(firebaseAuth, googleProvider);
-      const idToken = await cred.user.getIdToken();
-      const redirectTo = await exchangeFirebaseToken(idToken, { rememberMe });
-      router.push(redirectTo);
-      router.refresh();
+      await signInWithRedirect(firebaseAuth, googleProvider);
     } catch (err) {
-      const code =
-        typeof err === "object" && err !== null && "code" in err
-          ? String((err as { code: string }).code)
-          : "";
-      if (code === "auth/popup-blocked" || code === "auth/cancelled-popup-request") {
-        await signInWithRedirect(firebaseAuth, googleProvider);
-        return;
-      }
       setError(formatFirebaseError(err));
-    } finally {
       setLoading(false);
     }
   }
@@ -386,7 +376,22 @@ export function SignupForm() {
 
   useEffect(() => {
     initFirebaseAnalytics().catch(() => {});
-  }, []);
+    getRedirectResult(firebaseAuth)
+      .then(async (cred) => {
+        if (!cred) return;
+        setLoading(true);
+        const idToken = await cred.user.getIdToken();
+        const redirectTo = await exchangeFirebaseToken(idToken, { rememberMe: true });
+        router.push(redirectTo);
+        router.refresh();
+      })
+      .catch((err) => {
+        if (err) setError(formatFirebaseError(err));
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [router]);
 
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
@@ -442,25 +447,9 @@ export function SignupForm() {
     setError(null);
 
     try {
-      const cred = await signInWithPopup(firebaseAuth, googleProvider);
-      const idToken = await cred.user.getIdToken();
-      const redirectTo = await exchangeFirebaseToken(idToken, {
-        name: name.trim() || undefined,
-        businessName: businessName.trim() || undefined,
-      });
-      router.push(redirectTo);
-      router.refresh();
+      await signInWithRedirect(firebaseAuth, googleProvider);
     } catch (err) {
-      const code =
-        typeof err === "object" && err !== null && "code" in err
-          ? String((err as { code: string }).code)
-          : "";
-      if (code === "auth/popup-blocked" || code === "auth/cancelled-popup-request") {
-        await signInWithRedirect(firebaseAuth, googleProvider);
-        return;
-      }
       setError(formatFirebaseError(err));
-    } finally {
       setLoading(false);
     }
   }
