@@ -1167,6 +1167,64 @@ function initSchema(db: DatabaseSync) {
       correlation_id TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+    CREATE TABLE IF NOT EXISTS seo_pages (
+      id TEXT PRIMARY KEY,
+      slug TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL,
+      canonical_url TEXT,
+      robots_index INTEGER NOT NULL DEFAULT 1,
+      robots_follow INTEGER NOT NULL DEFAULT 1,
+      og_title TEXT,
+      og_description TEXT,
+      og_image TEXT,
+      focus_keyword TEXT,
+      secondary_keywords TEXT,
+      schema_type TEXT NOT NULL DEFAULT 'SoftwareApplication',
+      content_status TEXT NOT NULL DEFAULT 'published',
+      h1_text TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS seo_redirects (
+      id TEXT PRIMARY KEY,
+      source_path TEXT NOT NULL UNIQUE,
+      target_path TEXT NOT NULL,
+      status_code INTEGER NOT NULL DEFAULT 301,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      hits INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS seo_blog_posts (
+      id TEXT PRIMARY KEY,
+      slug TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      excerpt TEXT NOT NULL,
+      content_md TEXT NOT NULL,
+      featured_image TEXT,
+      author_name TEXT NOT NULL DEFAULT 'Mera Vyapar Editorial Team',
+      category TEXT NOT NULL DEFAULT 'Billing Software Guides',
+      tags_json TEXT NOT NULL DEFAULT '[]',
+      seo_title TEXT,
+      seo_description TEXT,
+      canonical_url TEXT,
+      og_image TEXT,
+      status TEXT NOT NULL DEFAULT 'published',
+      published_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS seo_keyword_map (
+      id TEXT PRIMARY KEY,
+      cluster_name TEXT NOT NULL,
+      intent TEXT NOT NULL DEFAULT 'commercial',
+      primary_keyword TEXT NOT NULL,
+      secondary_keywords TEXT NOT NULL DEFAULT '',
+      target_url TEXT NOT NULL,
+      notes TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   ensureColumns(db, "businesses", [

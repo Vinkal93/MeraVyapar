@@ -26,35 +26,33 @@ export function Footer() {
             </p>
             <ul className="mt-3 space-y-2 text-sm text-[#68738A]">
               <li>
-                <Link
-                  href={SITE_CONFIG.routes.features}
-                  className="hover:text-[#3978F6] transition-colors"
-                >
-                  Features
+                <Link href="/billing-software" className="hover:text-[#3978F6] transition-colors">
+                  Billing Software
                 </Link>
               </li>
               <li>
-                <Link
-                  href="/#pricing"
-                  className="hover:text-[#3978F6] transition-colors"
-                >
+                <Link href="/gst-billing-software" className="hover:text-[#3978F6] transition-colors">
+                  GST Billing
+                </Link>
+              </li>
+              <li>
+                <Link href="/inventory-management-software" className="hover:text-[#3978F6] transition-colors">
+                  Inventory Software
+                </Link>
+              </li>
+              <li>
+                <Link href="/pos-billing-software" className="hover:text-[#3978F6] transition-colors">
+                  Retail POS
+                </Link>
+              </li>
+              <li>
+                <Link href="/pricing" className="hover:text-[#3978F6] transition-colors">
                   Pricing
                 </Link>
               </li>
               <li>
-                <Link
-                  href="/#about"
-                  className="hover:text-[#3978F6] transition-colors"
-                >
-                  About
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href={SITE_CONFIG.routes.support}
-                  className="hover:text-[#3978F6] transition-colors"
-                >
-                  Support &amp; Contact
+                <Link href={SITE_CONFIG.routes.features} className="hover:text-[#3978F6] transition-colors">
+                  All Features
                 </Link>
               </li>
             </ul>
@@ -88,40 +86,49 @@ export function Footer() {
           </div>
 
           {/* Account & Legal */}
+          {/* Resources & Company */}
           <div className="md:col-span-3">
             <p className="text-xs font-bold uppercase tracking-wider text-[#171C31]">
-              Account &amp; Legal
+              Resources &amp; Legal
             </p>
             <ul className="mt-3 space-y-2 text-sm text-[#68738A]">
               <li>
-                <Link
-                  href={SITE_CONFIG.routes.login}
-                  className="hover:text-[#3978F6] transition-colors"
-                >
-                  Login
+                <Link href="/blog" className="hover:text-[#3978F6] transition-colors">
+                  Blog &amp; Guides
                 </Link>
               </li>
               <li>
-                <Link
-                  href={SITE_CONFIG.routes.signup}
-                  className="hover:text-[#3978F6] transition-colors"
-                >
-                  Start Free Trial
+                <Link href="/compare" className="hover:text-[#3978F6] transition-colors">
+                  Software Comparison
                 </Link>
               </li>
               <li>
-                <Link
-                  href={SITE_CONFIG.routes.privacy}
-                  className="hover:text-[#3978F6] transition-colors"
-                >
+                <Link href="/help" className="hover:text-[#3978F6] transition-colors">
+                  Help Center
+                </Link>
+              </li>
+              <li>
+                <Link href="/about" className="hover:text-[#3978F6] transition-colors">
+                  About Us
+                </Link>
+              </li>
+              <li>
+                <Link href="/contact" className="hover:text-[#3978F6] transition-colors">
+                  Contact &amp; Demo
+                </Link>
+              </li>
+              <li>
+                <Link href="/hi" className="hover:text-[#3978F6] transition-colors">
+                  हिन्दी (Hindi)
+                </Link>
+              </li>
+              <li>
+                <Link href={SITE_CONFIG.routes.privacy} className="hover:text-[#3978F6] transition-colors">
                   Privacy Policy
                 </Link>
               </li>
               <li>
-                <Link
-                  href={SITE_CONFIG.routes.terms}
-                  className="hover:text-[#3978F6] transition-colors"
-                >
+                <Link href={SITE_CONFIG.routes.terms} className="hover:text-[#3978F6] transition-colors">
                   Terms &amp; Conditions
                 </Link>
               </li>

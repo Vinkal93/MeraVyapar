@@ -1,13 +1,24 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, CheckCircle2 } from "lucide-react";
 import { BUSINESS_SOLUTIONS } from "@/config/solutions";
 import { SITE_CONFIG } from "@/config/site";
+import { buildPageMetadata } from "@/lib/seo-engine";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 
 export function generateStaticParams() {
   return BUSINESS_SOLUTIONS.map((s) => ({ slug: s.slug }));
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  return buildPageMetadata(`/solutions/${slug}`);
 }
 
 export default async function SolutionDetailPage({

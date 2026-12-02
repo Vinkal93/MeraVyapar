@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { CtaSection } from "@/components/cta-section";
 import { FeaturesSection } from "@/components/features-section";
 import { Footer } from "@/components/footer";
@@ -6,37 +7,32 @@ import { HeroSection } from "@/components/hero-section";
 import { Navbar } from "@/components/navbar";
 import { PricingSection } from "@/components/pricing-section";
 import { TrustedCategories } from "@/components/trusted-categories";
-import { SITE_CONFIG } from "@/config/site";
+import {
+  buildOrganizationSchema,
+  buildPageMetadata,
+  buildSoftwareApplicationSchema,
+  buildWebSiteSchema,
+} from "@/lib/seo-engine";
 
-const STRUCTURED_DATA = {
-  "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "Organization",
-      name: SITE_CONFIG.name,
-      url: SITE_CONFIG.url,
-    },
-    {
-      "@type": "WebSite",
-      name: SITE_CONFIG.name,
-      url: SITE_CONFIG.url,
-    },
-    {
-      "@type": "SoftwareApplication",
-      name: SITE_CONFIG.name,
-      applicationCategory: "BusinessApplication",
-      operatingSystem: "Web",
-      description: SITE_CONFIG.description,
-    },
-  ],
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPageMetadata("/");
+}
 
 export default function HomePage() {
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@graph": [
+      buildOrganizationSchema(),
+      buildWebSiteSchema(),
+      buildSoftwareApplicationSchema(),
+    ],
+  };
+
   return (
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
       />
       <Navbar />
       <main className="flex-1">

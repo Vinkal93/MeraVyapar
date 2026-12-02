@@ -1,9 +1,15 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { buildFullSuControlSnapshot } from "@/lib/su-control-service";
 import { SuPortalClient } from "@/components/su/su-portal-client";
 import type { SuControlSnapshot } from "@/components/su/su-types";
 import { getSuperAdminSession } from "@/lib/su-service";
+
+export const metadata: Metadata = {
+  title: "Super Admin Console",
+  robots: { index: false, follow: false },
+};
 
 async function SuContent() {
   await connection();

@@ -1438,6 +1438,8 @@ export function savePlatformSettingsMap(actorEmail: string, settings: Record<str
 export function buildFullSuControlSnapshot(adminEmail: string) {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { getRazorpayConfigForAdmin } = require("./su-service") as typeof import("./su-service");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { getSeoDashboardData } = require("./seo-engine") as typeof import("./seo-engine");
   const overview = getPlatformOverview();
   const businesses = listPlatformBusinesses();
   const plansData = listPlansAndFeatures();
@@ -1452,6 +1454,7 @@ export function buildFullSuControlSnapshot(adminEmail: string) {
   const health = getSystemHealth();
   const platformSettings = getPlatformSettingsMap();
   const razorpay = getRazorpayConfigForAdmin();
+  const seo = getSeoDashboardData();
 
   return {
     adminEmail,
@@ -1470,5 +1473,6 @@ export function buildFullSuControlSnapshot(adminEmail: string) {
     health,
     platformSettings,
     razorpay,
+    seo,
   };
 }

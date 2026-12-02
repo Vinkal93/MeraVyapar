@@ -13,7 +13,8 @@ export type SuSectionId =
   | "announcements"
   | "audit"
   | "health"
-  | "settings";
+  | "settings"
+  | "seo";
 
 export interface SuBusiness {
   id: string;
@@ -262,5 +263,66 @@ export interface SuControlSnapshot {
     webhookSecretMasked: string;
     source: string;
     isConfigured: boolean;
+  };
+  seo: {
+    siteUrl: string;
+    isProductionIndexable: boolean;
+    verificationToken: string;
+    pages: Array<{
+      id: string;
+      slug: string;
+      title: string;
+      description: string;
+      canonical_url: string | null;
+      robots_index: number;
+      robots_follow: number;
+      og_title: string | null;
+      og_description: string | null;
+      focus_keyword: string | null;
+      secondary_keywords: string | null;
+      schema_type: string;
+      content_status: string;
+    }>;
+    redirects: Array<{
+      id: string;
+      source_path: string;
+      target_path: string;
+      status_code: number;
+      is_active: number;
+    }>;
+    blogPosts: Array<{
+      id: string;
+      slug: string;
+      title: string;
+      excerpt: string;
+      content_md: string;
+      category: string;
+      seo_title: string | null;
+      seo_description: string | null;
+      status: string;
+      updated_at: string;
+    }>;
+    keywords: Array<{
+      id: string;
+      cluster_name: string;
+      intent: string;
+      primary_keyword: string;
+      secondary_keywords: string;
+      target_url: string;
+    }>;
+    audit: {
+      totalPages: number;
+      indexablePages: number;
+      criticalCount: number;
+      highCount: number;
+      mediumCount: number;
+      lowCount: number;
+      issues: Array<{
+        severity: "critical" | "high" | "medium" | "low";
+        slug: string;
+        issue: string;
+        recommendation: string;
+      }>;
+    };
   };
 }

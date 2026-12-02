@@ -1,6 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { SITE_CONFIG } from "@/config/site";
+import {
+  getSiteUrl,
+  GOOGLE_SITE_VERIFICATION_TOKEN,
+  isProductionIndexable,
+} from "@/lib/seo-engine";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -16,20 +21,23 @@ export const viewport: Viewport = {
   themeColor: "#ffffff",
 };
 
+const siteUrl = getSiteUrl();
+const indexable = isProductionIndexable();
+
 export const metadata: Metadata = {
-  metadataBase: new URL(SITE_CONFIG.url),
+  metadataBase: new URL(siteUrl),
   title: {
-    default: `${SITE_CONFIG.name} — ${SITE_CONFIG.tagline} | Business Management & Billing SaaS`,
+    default: `${SITE_CONFIG.name} — Billing, GST & Inventory Management Software`,
     template: `%s | ${SITE_CONFIG.name}`,
   },
   description: SITE_CONFIG.description,
-  alternates: {
-    canonical: "/",
+  verification: {
+    google: GOOGLE_SITE_VERIFICATION_TOKEN,
   },
   openGraph: {
     type: "website",
     locale: "en_IN",
-    url: SITE_CONFIG.url,
+    url: siteUrl,
     siteName: SITE_CONFIG.name,
     title: `${SITE_CONFIG.name} — ${SITE_CONFIG.tagline}`,
     description: SITE_CONFIG.description,
@@ -40,8 +48,8 @@ export const metadata: Metadata = {
     description: SITE_CONFIG.description,
   },
   robots: {
-    index: true,
-    follow: true,
+    index: indexable,
+    follow: indexable,
   },
 };
 

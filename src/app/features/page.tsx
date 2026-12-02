@@ -13,11 +13,11 @@ import { Footer } from "@/components/footer";
 import { Navbar } from "@/components/navbar";
 import { SITE_CONFIG } from "@/config/site";
 
-export const metadata: Metadata = {
-  title: "Features",
-  description:
-    "Explore Mera Vyapar features: GST billing, purchase management, inventory control, reports, customer ledgers, and cloud access.",
-};
+import { buildPageMetadata } from "@/lib/seo-engine";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildPageMetadata("/features");
+}
 
 const FEATURE_ICONS = {
   cart: ShoppingCart,

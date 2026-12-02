@@ -10,6 +10,7 @@ import {
   CreditCard,
   FileText,
   Gauge,
+  Globe,
   HeartPulse,
   KeyRound,
   Layers,
@@ -47,6 +48,7 @@ import {
   TicketsSection,
   UsersSection,
 } from "./su-sections-ops";
+import { SeoSection } from "./su-sections-seo";
 import type { SuControlSnapshot, SuSectionId } from "./su-types";
 
 const NAV_ITEMS: Array<{
@@ -68,6 +70,7 @@ const NAV_ITEMS: Array<{
   { id: "announcements", label: "Announcements", icon: Bell },
   { id: "audit", label: "Audit Logs", icon: ShieldCheck },
   { id: "health", label: "System Health", icon: HeartPulse },
+  { id: "seo", label: "SEO Management", icon: Globe },
   { id: "settings", label: "Platform Settings", icon: Settings },
 ];
 
@@ -524,6 +527,9 @@ export function SuPortalClient({
           )}
           {activeSection === "audit" && <AuditLogsSection snapshot={snapshot} />}
           {activeSection === "health" && <HealthSection snapshot={snapshot} />}
+          {activeSection === "seo" && (
+            <SeoSection snapshot={snapshot} callAction={callAction} busy={busy} />
+          )}
           {activeSection === "settings" && (
             <SettingsSection snapshot={snapshot} callAction={callAction} busy={busy} />
           )}

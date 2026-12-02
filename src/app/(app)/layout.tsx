@@ -1,7 +1,12 @@
+import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import { AppLayout } from "@/components/app/app-layout";
 import { requireSession } from "@/lib/auth";
 import { getSubscriptionState } from "@/lib/billing-service";
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 async function AuthenticatedShell({ children }: { children: ReactNode }) {
   const session = await requireSession();

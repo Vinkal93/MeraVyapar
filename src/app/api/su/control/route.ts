@@ -1,4 +1,12 @@
+import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  deleteSeoRedirect,
+  saveSeoBlogPost,
+  saveSeoKeywordMapping,
+  saveSeoPageMeta,
+  saveSeoRedirect,
+} from "@/lib/seo-engine";
 import {
   getSuperAdminSession,
   saveRazorpayConfig,
@@ -266,6 +274,76 @@ export async function POST(req: NextRequest) {
           test,
           snapshot: buildFullSuControlSnapshot(su.email),
         });
+      }
+
+      case "seo_save_page": {
+        const slug = String(body.slug || "");
+        saveSeoPageMeta(su.email, {
+          slug,
+          title: String(body.title || ""),
+          description: String(body.description || ""),
+          canonical_url: body.canonical_url ? String(body.canonical_url) : undefined,
+          robots_index: body.robots_index !== false,
+          robots_follow: body.robots_follow !== false,
+          og_title: body.og_title ? String(body.og_title) : undefined,
+          og_description: body.og_description ? String(body.og_description) : undefined,
+          og_image: body.og_image ? String(body.og_image) : undefined,
+          focus_keyword: body.focus_keyword ? String(body.focus_keyword) : undefined,
+          secondary_keywords: body.secondary_keywords
+            ? String(body.secondary_keywords)
+            : undefined,
+          schema_type: body.schema_type ? String(body.schema_type) : undefined,
+          content_status: body.content_status ? String(body.content_status) : undefined,
+        });
+        revalidatePath(slug);
+        revalidatePath("/sitemap.xml");
+        break;
+      }
+
+      case "seo_save_redirect": {
+        saveSeoRedirect(su.email, {
+          source_path: String(body.source_path || ""),
+          target_path: String(body.target_path || ""),
+          status_code: body.status_code !== undefined ? Number(body.status_code) : 301,
+          is_active: body.is_active !== false,
+        });
+        break;
+      }
+
+      case "seo_delete_redirect": {
+        deleteSeoRedirect(su.email, String(body.id || ""));
+        break;
+      }
+
+      case "seo_save_blog": {
+        const blogSlug = String(body.slug || "");
+        saveSeoBlogPost(su.email, {
+          id: body.id ? String(body.id) : undefined,
+          slug: blogSlug,
+          title: String(body.title || ""),
+          excerpt: String(body.excerpt || ""),
+          content_md: String(body.content_md || ""),
+          category: body.category ? String(body.category) : undefined,
+          tags: Array.isArray(body.tags) ? body.tags.map(String) : undefined,
+          seo_title: body.seo_title ? String(body.seo_title) : undefined,
+          seo_description: body.seo_description ? String(body.seo_description) : undefined,
+          status: body.status ? String(body.status) : "published",
+        });
+        revalidatePath("/blog");
+        if (blogSlug) revalidatePath(`/blog/${blogSlug}`);
+        revalidatePath("/sitemap.xml");
+        break;
+      }
+
+      case "seo_save_keyword": {
+        saveSeoKeywordMapping(su.email, {
+          cluster_name: String(body.cluster_name || ""),
+          intent: String(body.intent || "commercial"),
+          primary_keyword: String(body.primary_keyword || ""),
+          secondary_keywords: String(body.secondary_keywords || ""),
+          target_url: String(body.target_url || ""),
+        });
+        break;
       }
 
       default:
