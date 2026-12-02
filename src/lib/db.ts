@@ -847,6 +847,27 @@ function initSchema(db: DatabaseSync) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_bank_recon_biz ON bank_reconciliations(business_id, bank_account_id, recon_date DESC);
+
+    CREATE TABLE IF NOT EXISTS inventory_units (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      short_name TEXT NOT NULL,
+      decimal_places INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_inv_units_biz ON inventory_units(business_id, short_name);
+
+    CREATE TABLE IF NOT EXISTS stock_groups (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      description TEXT,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_stock_groups_biz ON stock_groups(business_id, name);
   `);
 
   ensureColumns(db, "businesses", [

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
@@ -39,6 +40,7 @@ import {
 } from "@/components/ui/primitives";
 import { ChartCard, StatCard } from "@/components/ui/stat-card";
 import { ImportProductsModal } from "./import-products-modal";
+import { InventoryMastersPanel } from "./inventory-masters-panel";
 import { ProductDetailDrawer } from "./product-detail-drawer";
 import { ProductFormModal } from "./product-form-modal";
 import { StockAdjustmentModal } from "./stock-adjustment-modal";
@@ -130,6 +132,11 @@ export function InventoryClient({
   const canExport =
     hasPermission(role, "inventory:export") ||
     hasPermission(role, "inventory:manage");
+
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const masterTab =
+    tabParam === "groups" || tabParam === "units" ? tabParam : "items";
 
   const [data, setData] = useState<InventoryInitialPayload>(initialData);
   const [loading, setLoading] = useState(false);
@@ -421,6 +428,44 @@ export function InventoryClient({
         </div>
       </div>
 
+      {/* Tally Inventory Section Switcher (Items / Groups / Units) */}
+      <div className="mb-4 flex flex-wrap items-center gap-1.5">
+        <Link
+          href="/inventory"
+          className={`rounded-xl px-3.5 py-1.5 text-[12px] font-semibold ${
+            masterTab === "items"
+              ? "bg-[#172033] text-white"
+              : "border border-[#EAECF0] bg-white text-[#667085]"
+          }`}
+        >
+          Stock Items
+        </Link>
+        <Link
+          href="/inventory?tab=groups"
+          className={`rounded-xl px-3.5 py-1.5 text-[12px] font-semibold ${
+            masterTab === "groups"
+              ? "bg-[#172033] text-white"
+              : "border border-[#EAECF0] bg-white text-[#667085]"
+          }`}
+        >
+          Stock Groups
+        </Link>
+        <Link
+          href="/inventory?tab=units"
+          className={`rounded-xl px-3.5 py-1.5 text-[12px] font-semibold ${
+            masterTab === "units"
+              ? "bg-[#172033] text-white"
+              : "border border-[#EAECF0] bg-white text-[#667085]"
+          }`}
+        >
+          Units
+        </Link>
+      </div>
+
+      {masterTab === "groups" || masterTab === "units" ? (
+        <InventoryMastersPanel mode={masterTab} />
+      ) : (
+        <>
       {/* 4 Summary Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
@@ -429,6 +474,15 @@ export function InventoryClient({
           subtext="Active SKUs"
           tone="blue"
           icon={<Package className="h-5 w-5" aria-hidden="true" />}
+          details={{
+            source: "Active SKUs in products table for this business",
+            formula: "In Stock + Low Stock + Out of Stock",
+            rows: [
+              { label: "In Stock Items", value: String(data.summary.inStockItems) },
+              { label: "Low Stock Items", value: String(data.summary.lowStockItems) },
+              { label: "Out of Stock", value: String(data.summary.outOfStockItems) },
+            ],
+          }}
         />
         <StatCard
           title="In Stock Items"
@@ -436,6 +490,10 @@ export function InventoryClient({
           subtext="Above threshold"
           tone="green"
           icon={<PackageCheck className="h-5 w-5" aria-hidden="true" />}
+          details={{
+            source: "Products where stock_qty > low_stock_threshold",
+            rows: [{ label: "Total Active SKUs", value: String(data.summary.totalProducts) }],
+          }}
         />
         <StatCard
           title="Low Stock Items"
@@ -443,6 +501,10 @@ export function InventoryClient({
           subtext="Needs reorder"
           tone="red"
           icon={<AlertTriangle className="h-5 w-5" aria-hidden="true" />}
+          details={{
+            source: "Products where 0 < stock_qty <= low_stock_threshold",
+            rows: [{ label: "Out of Stock (Zero Qty)", value: String(data.summary.outOfStockItems) }],
+          }}
         />
         <StatCard
           title="Out of Stock"
@@ -450,6 +512,10 @@ export function InventoryClient({
           subtext="Zero available"
           tone="purple"
           icon={<PackageX className="h-5 w-5" aria-hidden="true" />}
+          details={{
+            source: "Products where stock_qty <= 0",
+            rows: [{ label: "Active SKUs", value: String(data.summary.totalProducts) }],
+          }}
         />
       </div>
 
@@ -1008,6 +1074,8 @@ export function InventoryClient({
           </ChartCard>
         </div>
       </div>
+        </>
+      )}
 
       {/* Modals & Drawers */}
       <ProductFormModal

@@ -266,15 +266,25 @@ export function ReturnsPanel({
                 Status: Draft Preparation (Not Filed)
               </p>
             </div>
-            {canExport ? (
-              <a
-                href={`/api/gst/returns?fy=${encodeURIComponent(fy)}&period=${encodeURIComponent(period)}&download=gstr1_json`}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#172033] px-3 py-2 text-[12px] font-semibold text-white hover:bg-[#1E293B]"
+            <div className="flex flex-wrap items-center gap-2 print:hidden">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#EAECF0] bg-white px-3 py-2 text-[12px] font-semibold text-[#172033] hover:bg-[#F7F8FA] cursor-pointer"
               >
-                <Download className="h-3.5 w-3.5" />
-                Download GSTR-1 JSON
-              </a>
-            ) : null}
+                <Printer className="h-3.5 w-3.5" />
+                Export GSTR PDF
+              </button>
+              {canExport ? (
+                <a
+                  href={`/api/gst/returns?fy=${encodeURIComponent(fy)}&period=${encodeURIComponent(period)}&download=gstr1_json`}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#172033] px-3 py-2 text-[12px] font-semibold text-white hover:bg-[#1E293B]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  GSTR-1 JSON
+                </a>
+              ) : null}
+            </div>
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-3 text-[13px]">

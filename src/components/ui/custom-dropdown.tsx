@@ -16,6 +16,8 @@ interface CustomDropdownProps<T extends string = string> {
   ariaLabel?: string;
   align?: "left" | "right";
   className?: string;
+  onCreateNew?: () => void;
+  createLabel?: string;
 }
 
 export function CustomDropdown<T extends string = string>({
@@ -25,6 +27,8 @@ export function CustomDropdown<T extends string = string>({
   ariaLabel = "Select option",
   align = "right",
   className = "",
+  onCreateNew,
+  createLabel = "+ Create New",
 }: CustomDropdownProps<T>) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -107,6 +111,20 @@ export function CustomDropdown<T extends string = string>({
                 </li>
               );
             })}
+            {onCreateNew && (
+              <li className="mt-1 border-t border-[#EAECF0] pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    onCreateNew();
+                  }}
+                  className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-2 text-left text-[12px] font-semibold text-[#3478F6] hover:bg-[#EFF6FF] cursor-pointer"
+                >
+                  <span>{createLabel}</span>
+                </button>
+              </li>
+            )}
           </motion.ul>
         )}
       </AnimatePresence>

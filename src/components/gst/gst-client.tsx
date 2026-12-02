@@ -394,6 +394,16 @@ export function GstClient({
                 subtext={`CGST ${formatInr(overview.breakdown.outCgst)} • SGST ${formatInr(overview.breakdown.outSgst)} • IGST ${formatInr(overview.breakdown.outIgst)}`}
                 tone="blue"
                 icon={<ArrowUpRight className="h-5 w-5" />}
+                details={{
+                  source: "Confirmed Sales Invoices in selected period",
+                  formula: "CGST + SGST + IGST + Cess on finalized outward supplies",
+                  rows: [
+                    { label: "CGST Payable", value: formatInr(overview.breakdown.outCgst) },
+                    { label: "SGST / UTGST Payable", value: formatInr(overview.breakdown.outSgst) },
+                    { label: "IGST Payable", value: formatInr(overview.breakdown.outIgst) },
+                    { label: "Cess", value: formatInr(overview.breakdown.outCess) },
+                  ],
+                }}
               />
               <StatCard
                 title="Input GST"
@@ -401,6 +411,16 @@ export function GstClient({
                 subtext={`Eligible ITC: ${formatInr(overview.eligibleItc)}`}
                 tone="green"
                 icon={<ArrowDownLeft className="h-5 w-5" />}
+                details={{
+                  source: "Confirmed Purchase Bills & ITC Review Register",
+                  rows: [
+                    { label: "Input CGST", value: formatInr(overview.breakdown.inCgst) },
+                    { label: "Input SGST", value: formatInr(overview.breakdown.inSgst) },
+                    { label: "Input IGST", value: formatInr(overview.breakdown.inIgst) },
+                    { label: "Eligible Verified ITC", value: formatInr(overview.eligibleItc) },
+                    { label: "Pending Review ITC", value: formatInr(overview.pendingItc) },
+                  ],
+                }}
               />
               <StatCard
                 title="Net GST Liability (Est.)"
@@ -408,6 +428,15 @@ export function GstClient({
                 subtext={`Pending ITC Review: ${formatInr(overview.pendingItc)}`}
                 tone="orange"
                 icon={<IndianRupee className="h-5 w-5" />}
+                details={{
+                  source: "Estimated liability before official GST portal filing",
+                  formula: "MAX(0, Output GST - Eligible Verified ITC)",
+                  rows: [
+                    { label: "Total Output GST", value: formatInr(overview.outputGst) },
+                    { label: "Less: Eligible ITC", value: formatInr(overview.eligibleItc) },
+                    { label: "Net Estimated Payable", value: formatInr(overview.netEstimatedLiability) },
+                  ],
+                }}
               />
               <StatCard
                 title="Total Taxable Turnover"
@@ -415,6 +444,13 @@ export function GstClient({
                 subtext={`Exempt/Zero: ${formatInr(overview.exemptTurnover)}`}
                 tone="purple"
                 icon={<FileCheck2 className="h-5 w-5" />}
+                details={{
+                  source: "Finalized sales invoices (subtotal minus returns)",
+                  rows: [
+                    { label: "Taxable Turnover", value: formatInr(overview.taxableTurnover) },
+                    { label: "Exempt / Zero-Rated", value: formatInr(overview.exemptTurnover) },
+                  ],
+                }}
               />
             </div>
 

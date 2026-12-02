@@ -198,7 +198,34 @@ export function AppSidebar({
                   {linkEl}
                 </CustomTooltip>
               ) : (
-                linkEl
+                <div key={item.href}>
+                  {linkEl}
+                  {item.href === "/inventory" && (
+                    <div className="ml-6 mt-1 space-y-0.5 border-l border-[#EAECF0] pl-3">
+                      <Link
+                        href="/inventory"
+                        onClick={isMobile ? onCloseMobile : undefined}
+                        className="block rounded-lg px-2 py-1 text-[12px] font-medium text-[#667085] hover:bg-[#F7F8FA] hover:text-[#172033]"
+                      >
+                        Stock Items
+                      </Link>
+                      <Link
+                        href="/inventory?tab=groups"
+                        onClick={isMobile ? onCloseMobile : undefined}
+                        className="block rounded-lg px-2 py-1 text-[12px] font-medium text-[#667085] hover:bg-[#F7F8FA] hover:text-[#172033]"
+                      >
+                        Stock Groups
+                      </Link>
+                      <Link
+                        href="/inventory?tab=units"
+                        onClick={isMobile ? onCloseMobile : undefined}
+                        className="block rounded-lg px-2 py-1 text-[12px] font-medium text-[#667085] hover:bg-[#F7F8FA] hover:text-[#172033]"
+                      >
+                        Units
+                      </Link>
+                    </div>
+                  )}
+                </div>
               );
             })}
           </nav>

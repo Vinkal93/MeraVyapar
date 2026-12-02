@@ -187,6 +187,14 @@ export function DashboardClient({
             tone="blue"
             icon={<ShoppingCart className="h-5 w-5" aria-hidden="true" />}
             sparkline={data.topMetrics.salesSparkline}
+            details={{
+              source: "Confirmed sales invoices (net of sales returns)",
+              formula: "SUM(total_amount - return_amount) for confirmed invoices",
+              rows: [
+                { label: "Total Sales (Current)", value: `₹${data.topMetrics.totalSales.toLocaleString("en-IN")}` },
+                { label: "Confirmed Bills", value: String(data.topMetrics.totalBills) },
+              ],
+            }}
           />
           <StatCard
             title="Total Purchase"
@@ -195,6 +203,13 @@ export function DashboardClient({
             tone="green"
             icon={<ShoppingBag className="h-5 w-5" aria-hidden="true" />}
             sparkline={data.topMetrics.purchaseSparkline}
+            details={{
+              source: "Confirmed purchase bills (net of purchase returns)",
+              formula: "SUM(total_amount - return_amount) for confirmed purchases",
+              rows: [
+                { label: "Total Purchases", value: `₹${data.topMetrics.totalPurchase.toLocaleString("en-IN")}` },
+              ],
+            }}
           />
           <StatCard
             title={
@@ -207,6 +222,14 @@ export function DashboardClient({
             tone="purple"
             icon={<TrendingUp className="h-5 w-5" aria-hidden="true" />}
             sparkline={data.topMetrics.profitSparkline}
+            details={{
+              source: "Ex-tax sales minus COGS & recorded expenses",
+              formula: "(Ex-Tax Sales - COGS) - Operating Expenses",
+              rows: [
+                { label: "Net Sales", value: `₹${data.topMetrics.totalSales.toLocaleString("en-IN")}` },
+                { label: "Net Profit", value: `₹${data.topMetrics.netProfit.toLocaleString("en-IN")}`, note: data.topMetrics.profitProvisional ? "Provisional: some items lack cost price" : "Based on item cost prices" },
+              ],
+            }}
           />
           <StatCard
             title="Total Stock Items"
@@ -215,6 +238,13 @@ export function DashboardClient({
             tone="orange"
             icon={<Package className="h-5 w-5" aria-hidden="true" />}
             sparkline={data.topMetrics.stockSparkline}
+            details={{
+              source: "Active SKUs in Inventory master",
+              rows: [
+                { label: "Active SKUs", value: String(data.topMetrics.totalStockItems) },
+                { label: "Total Units in Stock", value: data.topMetrics.totalStockUnits.toLocaleString("en-IN") },
+              ],
+            }}
           />
         </div>
       )}

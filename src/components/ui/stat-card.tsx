@@ -1,5 +1,8 @@
-import type { ReactNode } from "react";
-import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { ArrowDownRight, ArrowUpRight, Info, Minus } from "lucide-react";
+import { CustomModal } from "./custom-modal";
 
 export type PastelTone = "blue" | "green" | "purple" | "orange" | "red";
 
@@ -99,6 +102,12 @@ function buildSparklinePath(values: number[]): string {
     .join(" ");
 }
 
+export interface StatCardDetail {
+  source?: string;
+  formula?: string;
+  rows?: Array<{ label: string; value: string; note?: string }>;
+}
+
 export function StatCard({
   title,
   value,
@@ -108,6 +117,8 @@ export function StatCard({
   icon,
   sparkline = [],
   compact = false,
+  details,
+  onClick,
 }: {
   title: string;
   value: string;
@@ -117,17 +128,39 @@ export function StatCard({
   icon: ReactNode;
   sparkline?: number[];
   compact?: boolean;
+  details?: StatCardDetail;
+  onClick?: () => void;
 }) {
+  const [open, setOpen] = useState(false);
   const styles = CARD_TONE_STYLES[tone];
   const path = buildSparklinePath(sparkline);
 
+  function handleCardClick() {
+    if (onClick) {
+      onClick();
+    } else {
+      setOpen(true);
+    }
+  }
+
   return (
-    <div
-      className={`relative overflow-hidden rounded-2xl border ${styles.border} ${styles.bg} ${
-        compact ? "p-3.5" : "p-4 sm:p-5"
-      } shadow-[0_2px_10px_rgba(23,32,51,0.02)] transition-shadow hover:shadow-[0_6px_20px_rgba(23,32,51,0.05)]`}
-    >
-      <div className="flex items-center gap-3.5">
+    <>
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={handleCardClick}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            handleCardClick();
+          }
+        }}
+        title={`Click to view ${title} breakdown`}
+        className={`group relative cursor-pointer overflow-hidden rounded-2xl border ${styles.border} ${styles.bg} ${
+          compact ? "p-3.5" : "p-4 sm:p-5"
+        } shadow-[0_2px_10px_rgba(23,32,51,0.02)] transition-all hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(23,32,51,0.07)]`}
+      >
+        <div className="flex items-center gap-3.5">
         <span
           className={`flex shrink-0 items-center justify-center rounded-xl ${styles.iconBg} ${styles.iconText} ${
             compact ? "h-10 w-10" : "h-11 w-11"
@@ -179,6 +212,65 @@ export function StatCard({
         )}
       </div>
     </div>
+
+    <CustomModal
+      open={open}
+      onClose={() => setOpen(false)}
+      title={`${title} — Breakdown`}
+      subtitle={subtext || "Live calculation from business database records"}
+    >
+      <div className="space-y-4 text-[13px]">
+        <div className="flex items-center justify-between rounded-2xl border border-[#EAECF0] bg-[#F7F8FA] p-4">
+          <div className="flex items-center gap-3">
+            <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${styles.iconBg} ${styles.iconText}`}>
+              {icon}
+            </span>
+            <div>
+              <p className="text-[11px] font-medium text-[#667085]">{title}</p>
+              <p className="text-[22px] font-extrabold text-[#172033]">{value}</p>
+            </div>
+          </div>
+          {changePct !== undefined && <StatChangeIndicator changePct={changePct} />}
+        </div>
+
+        {(details?.source || details?.formula) && (
+          <div className="space-y-2 rounded-xl border border-[#E3EEFF] bg-[#F4F8FF] p-3.5 text-[12px] text-[#175CD3]">
+            {details.source && (
+              <p className="flex items-start gap-2">
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  <strong>Data Source:</strong> {details.source}
+                </span>
+              </p>
+            )}
+            {details.formula && (
+              <p className="pl-5">
+                <strong>Formula:</strong> {details.formula}
+              </p>
+            )}
+          </div>
+        )}
+
+        {details?.rows && details.rows.length > 0 ? (
+          <div className="divide-y divide-[#EAECF0] rounded-xl border border-[#EAECF0] bg-white">
+            {details.rows.map((r, i) => (
+              <div key={i} className="flex items-center justify-between px-4 py-2.5">
+                <div>
+                  <p className="font-medium text-[#172033]">{r.label}</p>
+                  {r.note && <p className="text-[11px] text-[#667085]">{r.note}</p>}
+                </div>
+                <span className="font-bold text-[#172033]">{r.value}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-xl border border-[#EAECF0] bg-[#F7F8FA] p-3.5 text-[12px] text-[#667085]">
+            This figure is aggregated in real time from finalized records in your active business workspace.
+          </p>
+        )}
+      </div>
+    </CustomModal>
+    </>
   );
 }
 

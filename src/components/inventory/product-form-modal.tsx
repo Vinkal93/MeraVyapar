@@ -304,6 +304,8 @@ export function ProductFormModal({
               value={unit as (typeof UNIT_OPTIONS)[number]["value"]}
               onChange={setUnit}
               options={UNIT_OPTIONS}
+              onCreateNew={() => setUnit("custom")}
+              createLabel="+ Create Custom Unit"
             />
             {unit === "custom" && (
               <input

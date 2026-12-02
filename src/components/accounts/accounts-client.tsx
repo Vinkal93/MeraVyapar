@@ -88,7 +88,17 @@ export function AccountsClient({
   const [reports, setReports] = useState<{
     trialBalance: { rows: Array<Record<string, unknown>>; totalClosingDebit: number; totalClosingCredit: number; isBalanced: boolean };
     profitAndLoss: Record<string, unknown>;
-    balanceSheet: Record<string, unknown>;
+    balanceSheet: {
+      totalAssets: number;
+      totalLiabilities: number;
+      retainedEarnings: number;
+      totalEquity: number;
+      totalLiabilitiesAndEquity: number;
+      isBalanced: boolean;
+      assets: Array<Record<string, unknown>>;
+      liabilities: Array<Record<string, unknown>>;
+      capital: Array<Record<string, unknown>>;
+    };
     cashFlow: Record<string, number>;
   } | null>(null);
 
@@ -407,14 +417,99 @@ export function AccountsClient({
           <div className="space-y-5">
             {/* 8 Account Overview Cards */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <StatCard title="Total Cash Balance" value={fmtInr(kpis.totalCashBalance)} tone="green" icon={<Wallet className="h-5 w-5" />} />
-              <StatCard title="Total Bank Balance" value={fmtInr(kpis.totalBankBalance)} tone="blue" icon={<Landmark className="h-5 w-5" />} />
-              <StatCard title="Total Receivables" value={fmtInr(kpis.totalReceivables)} tone="purple" icon={<ArrowDownLeft className="h-5 w-5" />} />
-              <StatCard title="Total Payables" value={fmtInr(kpis.totalPayables)} tone="orange" icon={<ArrowUpRight className="h-5 w-5" />} />
-              <StatCard title="Total Income" value={fmtInr(kpis.totalIncome)} tone="green" icon={<TrendingUp className="h-5 w-5" />} />
-              <StatCard title="Total Expenses" value={fmtInr(kpis.totalExpenses)} tone="red" icon={<IndianRupee className="h-5 w-5" />} />
-              <StatCard title="Net Profit" value={fmtInr(kpis.netProfit)} tone="purple" icon={<BookOpen className="h-5 w-5" />} />
-              <StatCard title="Total Assets" value={fmtInr(kpis.totalAssets)} tone="blue" icon={<Building className="h-5 w-5" />} />
+              <StatCard
+                title="Total Cash Balance"
+                value={fmtInr(kpis.totalCashBalance)}
+                tone="green"
+                icon={<Wallet className="h-5 w-5" />}
+                details={{
+                  source: "Posted double-entry Cash-in-Hand ledger entries",
+                  rows: dashboard.cashBankAccounts
+                    .filter((a) => a.account_kind === "cash")
+                    .map((a) => ({ label: String(a.account_name), value: fmtInr(a.current_balance) })),
+                }}
+              />
+              <StatCard
+                title="Total Bank Balance"
+                value={fmtInr(kpis.totalBankBalance)}
+                tone="blue"
+                icon={<Landmark className="h-5 w-5" />}
+                details={{
+                  source: "Posted double-entry Bank Account ledger entries",
+                  rows: dashboard.cashBankAccounts
+                    .filter((a) => a.account_kind === "bank")
+                    .map((a) => ({ label: String(a.account_name), value: fmtInr(a.current_balance) })),
+                }}
+              />
+              <StatCard
+                title="Total Receivables"
+                value={fmtInr(kpis.totalReceivables)}
+                tone="purple"
+                icon={<ArrowDownLeft className="h-5 w-5" />}
+                details={{
+                  source: "Customer outstanding balances from credit sales & receipts",
+                  formula: "SUM(customer.balance > 0)",
+                }}
+              />
+              <StatCard
+                title="Total Payables"
+                value={fmtInr(kpis.totalPayables)}
+                tone="orange"
+                icon={<ArrowUpRight className="h-5 w-5" />}
+                details={{
+                  source: "Supplier outstanding balances from purchases & payments",
+                  formula: "SUM(supplier.balance > 0)",
+                }}
+              />
+              <StatCard
+                title="Total Income"
+                value={fmtInr(kpis.totalIncome)}
+                tone="green"
+                icon={<TrendingUp className="h-5 w-5" />}
+                details={{
+                  source: "Posted Sales Revenue & Indirect Income ledgers",
+                  formula: "Sales Revenue + Operating/Other Income",
+                }}
+              />
+              <StatCard
+                title="Total Expenses"
+                value={fmtInr(kpis.totalExpenses)}
+                tone="red"
+                icon={<IndianRupee className="h-5 w-5" />}
+                details={{
+                  source: "Posted COGS, Purchases & Operating Expense ledgers",
+                  formula: "COGS/Purchases + Operating Expenses",
+                }}
+              />
+              <StatCard
+                title="Net Profit"
+                value={fmtInr(kpis.netProfit)}
+                tone="purple"
+                icon={<BookOpen className="h-5 w-5" />}
+                details={{
+                  source: "Profit & Loss Statement (posted accounting entries)",
+                  formula: "Total Income - Total Expenses",
+                  rows: [
+                    { label: "Total Income", value: fmtInr(kpis.totalIncome) },
+                    { label: "Less: Total Expenses", value: fmtInr(kpis.totalExpenses) },
+                    { label: "Net Profit", value: fmtInr(kpis.netProfit) },
+                  ],
+                }}
+              />
+              <StatCard
+                title="Total Assets"
+                value={fmtInr(kpis.totalAssets)}
+                tone="blue"
+                icon={<Building className="h-5 w-5" />}
+                details={{
+                  source: "Balance Sheet Assets Group (Cash + Bank + Debtors + Inventory + Fixed Assets)",
+                  rows: [
+                    { label: "Cash Balance", value: fmtInr(kpis.totalCashBalance) },
+                    { label: "Bank Balance", value: fmtInr(kpis.totalBankBalance) },
+                    { label: "Total Assets", value: fmtInr(kpis.totalAssets) },
+                  ],
+                }}
+              />
             </div>
 
             {/* Cash & Bank Balances + Quick Actions */}
@@ -746,9 +841,95 @@ export function AccountsClient({
 
         {tab === "reports" && reports ? (
           <div className="space-y-5">
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+              <p className="text-[12px] text-[#667085]">
+                All financial statements are generated from posted double-entry ledger balances.
+              </p>
+              <CustomButton size="sm" variant="secondary" onClick={() => window.print()}>
+                Print / Download Financial Statements PDF
+              </CustomButton>
+            </div>
+
+            {/* Professional 2-Column T-Format Balance Sheet */}
+            <div className="overflow-hidden rounded-2xl border border-[#EAECF0] bg-white shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#172033] px-5 py-4 text-white">
+                <div>
+                  <h3 className="text-[15px] font-bold">Balance Sheet (Statement of Financial Position)</h3>
+                  <p className="text-[11px] text-[#CBD5E1]">{businessName} • Assets = Liabilities + Capital &amp; Equity</p>
+                </div>
+                <CustomBadge tone={reports.balanceSheet.isBalanced ? "green" : "red"}>
+                  {reports.balanceSheet.isBalanced ? "Balanced (Assets = L + E)" : "Out of Balance"}
+                </CustomBadge>
+              </div>
+
+              <div className="grid grid-cols-1 divide-y divide-[#EAECF0] lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+                {/* Left Column: Liabilities & Equity */}
+                <div className="p-5">
+                  <h4 className="border-b border-[#EAECF0] pb-2 text-[12px] font-bold uppercase tracking-wider text-[#667085]">
+                    Liabilities &amp; Capital (Sources of Funds)
+                  </h4>
+                  <div className="mt-3 space-y-2 text-[13px]">
+                    {reports.balanceSheet.capital.map((c) => {
+                      const net = Number(c.closingCredit || 0) - Number(c.closingDebit || 0);
+                      if (net === 0) return null;
+                      return (
+                        <div key={String(c.ledgerId)} className="flex justify-between">
+                          <span className="text-[#475467]">{String(c.name)}</span>
+                          <span className="font-medium text-[#172033]">{fmtInr(net)}</span>
+                        </div>
+                      );
+                    })}
+                    <div className="flex justify-between">
+                      <span className="text-[#475467]">Retained Earnings (Net Profit)</span>
+                      <span className="font-medium text-[#172033]">
+                        {fmtInr(reports.balanceSheet.retainedEarnings)}
+                      </span>
+                    </div>
+                    {reports.balanceSheet.liabilities.map((l) => {
+                      const net = Number(l.closingCredit || 0) - Number(l.closingDebit || 0);
+                      if (net === 0) return null;
+                      return (
+                        <div key={String(l.ledgerId)} className="flex justify-between">
+                          <span className="text-[#475467]">{String(l.name)}</span>
+                          <span className="font-medium text-[#172033]">{fmtInr(net)}</span>
+                        </div>
+                      );
+                    })}
+                    <div className="flex justify-between border-t border-[#D0D5DD] pt-2.5 text-[14px] font-extrabold text-[#172033]">
+                      <span>Total Liabilities &amp; Equity</span>
+                      <span>{fmtInr(reports.balanceSheet.totalLiabilitiesAndEquity)}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Column: Assets */}
+                <div className="p-5">
+                  <h4 className="border-b border-[#EAECF0] pb-2 text-[12px] font-bold uppercase tracking-wider text-[#667085]">
+                    Assets (Application of Funds)
+                  </h4>
+                  <div className="mt-3 space-y-2 text-[13px]">
+                    {reports.balanceSheet.assets.map((a) => {
+                      const net = Number(a.closingDebit || 0) - Number(a.closingCredit || 0);
+                      if (net === 0) return null;
+                      return (
+                        <div key={String(a.ledgerId)} className="flex justify-between">
+                          <span className="text-[#475467]">{String(a.name)}</span>
+                          <span className="font-medium text-[#172033]">{fmtInr(net)}</span>
+                        </div>
+                      );
+                    })}
+                    <div className="flex justify-between border-t border-[#D0D5DD] pt-2.5 text-[14px] font-extrabold text-[#172033]">
+                      <span>Total Assets</span>
+                      <span>{fmtInr(reports.balanceSheet.totalAssets)}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
               <div className="rounded-2xl border border-[#EAECF0] bg-white p-5">
-                <h3 className="text-[15px] font-semibold text-[#172033]">Profit & Loss</h3>
+                <h3 className="text-[15px] font-semibold text-[#172033]">Profit &amp; Loss Account</h3>
                 <div className="mt-3 space-y-2 text-[13px]">
                   <div className="flex justify-between"><span>Sales Revenue</span><strong>{fmtInr(reports.profitAndLoss.revenue)}</strong></div>
                   <div className="flex justify-between"><span>COGS / Purchases</span><strong>{fmtInr(reports.profitAndLoss.cogs)}</strong></div>
@@ -756,21 +937,6 @@ export function AccountsClient({
                   <div className="flex justify-between"><span>Operating Income</span><strong>{fmtInr(reports.profitAndLoss.operatingIncome)}</strong></div>
                   <div className="flex justify-between"><span>Operating Expenses</span><strong>{fmtInr(reports.profitAndLoss.operatingExpenses)}</strong></div>
                   <div className="flex justify-between border-t pt-2 font-bold"><span>Net Profit</span><span>{fmtInr(reports.profitAndLoss.netProfit)}</span></div>
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-[#EAECF0] bg-white p-5">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-[15px] font-semibold text-[#172033]">Balance Sheet</h3>
-                  <CustomBadge tone={reports.balanceSheet.isBalanced ? "green" : "red"}>
-                    {reports.balanceSheet.isBalanced ? "Balanced" : "Out of Balance"}
-                  </CustomBadge>
-                </div>
-                <div className="mt-3 space-y-2 text-[13px]">
-                  <div className="flex justify-between"><span>Total Assets</span><strong>{fmtInr(reports.balanceSheet.totalAssets)}</strong></div>
-                  <div className="flex justify-between"><span>Total Liabilities</span><strong>{fmtInr(reports.balanceSheet.totalLiabilities)}</strong></div>
-                  <div className="flex justify-between"><span>Retained Earnings</span><strong>{fmtInr(reports.balanceSheet.retainedEarnings)}</strong></div>
-                  <div className="flex justify-between border-t pt-2 font-bold"><span>Liabilities + Equity</span><span>{fmtInr(reports.balanceSheet.totalLiabilitiesAndEquity)}</span></div>
                 </div>
               </div>
 
