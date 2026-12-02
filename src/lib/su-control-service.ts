@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { initializeBusinessAccounting } from "./accounting-engine";
+import { hashPassword } from "./auth";
 import { getDb } from "./db";
 import { getRazorpayConfigForAdmin } from "./su-service";
 
@@ -458,6 +460,133 @@ export function performBusinessAdminAction(
     db.exec("ROLLBACK");
     throw err;
   }
+}
+
+export function createPlatformBusiness(
+  actorEmail: string,
+  input: {
+    businessName: string;
+    ownerName: string;
+    email: string;
+    password: string;
+    phone?: string;
+    gstin?: string;
+    businessType?: string;
+    city?: string;
+    state?: string;
+    planSlug?: string;
+    days?: number;
+  }
+) {
+  ensurePlatformCatalogSeeded();
+  const businessName = input.businessName?.trim();
+  const ownerName = input.ownerName?.trim();
+  const email = input.email?.trim().toLowerCase();
+  const password = input.password || "";
+
+  if (!businessName || !ownerName || !email || password.length < 6) {
+    throw new Error(
+      "Business name, owner name, email, and password (min 6 characters) are required."
+    );
+  }
+
+  const db = getDb();
+  const existingUser = db
+    .prepare("SELECT id FROM users WHERE email = ?")
+    .get(email) as { id: string } | undefined;
+  if (existingUser) {
+    throw new Error("A user account with this email already exists.");
+  }
+
+  const planSlug = (input.planSlug || "pro_999").trim();
+  const isTrial = planSlug === "trial";
+  const days = Math.max(1, Number(input.days || (isTrial ? 7 : 30)));
+  const now = new Date();
+  const expiresIso = new Date(now.getTime() + days * 24 * 60 * 60 * 1000).toISOString();
+  const gstEnabled = planSlug === "starter_499" ? 0 : 1;
+
+  const userId = `usr_${crypto.randomUUID()}`;
+  const businessId = `biz_${crypto.randomUUID()}`;
+  const memberId = `mem_${crypto.randomUUID()}`;
+
+  db.exec("BEGIN");
+  try {
+    db.prepare(
+      `INSERT INTO users (id, name, email, password_hash, phone, status)
+       VALUES (?, ?, ?, ?, ?, 'active')`
+    ).run(
+      userId,
+      ownerName,
+      email,
+      hashPassword(password),
+      input.phone?.trim() || null
+    );
+
+    db.prepare(
+      `INSERT INTO businesses (
+         id, name, plan, subscription_plan, subscription_status, verification_status,
+         owner_name, business_type, phone, email, gstin, city, state,
+         trial_started_at, trial_ends_at, plan_expires_at, gst_enabled
+       ) VALUES (?, ?, ?, ?, ?, 'verified', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      businessId,
+      businessName,
+      planSlug === "pro_999" ? "pro" : planSlug,
+      planSlug,
+      isTrial ? "trialing" : "active",
+      ownerName,
+      input.businessType?.trim() || "retail",
+      input.phone?.trim() || null,
+      email,
+      input.gstin?.trim().toUpperCase() || null,
+      input.city?.trim() || null,
+      input.state?.trim() || null,
+      isTrial ? now.toISOString() : null,
+      isTrial ? expiresIso : null,
+      isTrial ? null : expiresIso,
+      gstEnabled
+    );
+
+    db.prepare(
+      `INSERT INTO business_members (id, business_id, user_id, role, is_active)
+       VALUES (?, ?, ?, 'owner', 1)`
+    ).run(memberId, businessId, userId);
+
+    initializeBusinessAccounting(db, businessId);
+
+    db.prepare(
+      `INSERT INTO notifications (id, business_id, title, message, category)
+       VALUES (?, ?, ?, ?, 'info')`
+    ).run(
+      `not_${crypto.randomUUID()}`,
+      businessId,
+      "Workspace Provisioned",
+      `Welcome to ${businessName}. Your ${planSlug} workspace is ready.`
+    );
+
+    recordPlatformAudit(db, {
+      actorEmail,
+      action: "Business Created by Super Admin",
+      targetType: "business",
+      targetId: businessId,
+      afterState: { businessName, ownerName, email, planSlug, days },
+    });
+
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+
+  return {
+    businessId,
+    userId,
+    businessName,
+    ownerName,
+    email,
+    planSlug,
+    expiresAt: expiresIso,
+  };
 }
 
 export function listPlansAndFeatures() {

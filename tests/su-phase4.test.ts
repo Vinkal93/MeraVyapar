@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { after, before, describe, it } from "node:test";
+import { verifyPassword } from "../src/lib/auth";
 import { getDb } from "../src/lib/db";
 import {
   checkBusinessEntitlement,
+  createPlatformBusiness,
   createSupportTicket,
   ensurePlatformCatalogSeeded,
   getPlatformOverview,
@@ -257,5 +259,45 @@ describe("Phase 4 — Mera Vyapar Super Admin Control Panel", () => {
     const health = getSystemHealth();
     assert.equal(health.database.status, "healthy");
     assert.ok(health.runtime.nodeVersion.startsWith("v"));
+  });
+
+  it("creates a new business with owner login credentials and accounting initialized", () => {
+    const ownerEmail = `created.${suffix}@shop.in`;
+    const created = createPlatformBusiness(actor, {
+      businessName: `Created Shop ${suffix}`,
+      ownerName: "Created Owner",
+      email: ownerEmail,
+      password: "Password@123",
+      planSlug: "pro_999",
+      days: 30,
+    });
+
+    try {
+      const userRow = db
+        .prepare("SELECT password_hash FROM users WHERE id = ?")
+        .get(created.userId) as { password_hash: string };
+      assert.equal(verifyPassword("Password@123", userRow.password_hash), true);
+
+      const bizRow = db
+        .prepare(
+          "SELECT subscription_plan, subscription_status, verification_status FROM businesses WHERE id = ?"
+        )
+        .get(created.businessId) as {
+        subscription_plan: string;
+        subscription_status: string;
+        verification_status: string;
+      };
+      assert.equal(bizRow.subscription_plan, "pro_999");
+      assert.equal(bizRow.subscription_status, "active");
+      assert.equal(bizRow.verification_status, "verified");
+    } finally {
+      db.prepare("DELETE FROM notifications WHERE business_id = ?").run(created.businessId);
+      db.prepare("DELETE FROM cash_bank_accounts WHERE business_id = ?").run(created.businessId);
+      db.prepare("DELETE FROM account_ledgers WHERE business_id = ?").run(created.businessId);
+      db.prepare("DELETE FROM account_groups WHERE business_id = ?").run(created.businessId);
+      db.prepare("DELETE FROM business_members WHERE business_id = ?").run(created.businessId);
+      db.prepare("DELETE FROM businesses WHERE id = ?").run(created.businessId);
+      db.prepare("DELETE FROM users WHERE id = ?").run(created.userId);
+    }
   });
 });

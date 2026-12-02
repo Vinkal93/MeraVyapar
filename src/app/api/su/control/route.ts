@@ -6,6 +6,7 @@ import {
 } from "@/lib/su-service";
 import {
   buildFullSuControlSnapshot,
+  createPlatformBusiness,
   performBusinessAdminAction,
   refundPlatformPayment,
   replyAndUpdateTicket,
@@ -35,6 +36,27 @@ export async function POST(req: NextRequest) {
     const action = String(body.action || "");
 
     switch (action) {
+      case "create_business": {
+        const created = createPlatformBusiness(su.email, {
+          businessName: String(body.businessName || ""),
+          ownerName: String(body.ownerName || ""),
+          email: String(body.email || ""),
+          password: String(body.password || ""),
+          phone: body.phone ? String(body.phone) : undefined,
+          gstin: body.gstin ? String(body.gstin) : undefined,
+          businessType: body.businessType ? String(body.businessType) : undefined,
+          city: body.city ? String(body.city) : undefined,
+          state: body.state ? String(body.state) : undefined,
+          planSlug: body.planSlug ? String(body.planSlug) : undefined,
+          days: body.days !== undefined ? Number(body.days) : undefined,
+        });
+        return NextResponse.json({
+          success: true,
+          created,
+          snapshot: buildFullSuControlSnapshot(su.email),
+        });
+      }
+
       case "business_action": {
         const rawSub = String(body.subAction || "");
         const mappedAction =

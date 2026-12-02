@@ -182,6 +182,26 @@ export function BusinessesSection({
   const [reasonText, setReasonText] = useState("");
   const [planAssign, setPlanAssign] = useState("pro_999");
   const [extendDays, setExtendDays] = useState("30");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createdCreds, setCreatedCreds] = useState<{
+    businessName: string;
+    email: string;
+    password: string;
+    planSlug: string;
+  } | null>(null);
+  const [createForm, setCreateForm] = useState({
+    businessName: "",
+    ownerName: "",
+    email: "",
+    password: "",
+    phone: "",
+    gstin: "",
+    businessType: "retail",
+    city: "",
+    state: "",
+    planSlug: "pro_999",
+    days: "30",
+  });
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -202,6 +222,27 @@ export function BusinessesSection({
 
   return (
     <div className="space-y-4">
+      {createdCreds && (
+        <div className="rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] p-4 text-xs text-[#065F46] flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="font-semibold text-sm">
+              Business Created: {createdCreds.businessName} ({createdCreds.planSlug})
+            </p>
+            <p className="mt-1 font-mono">
+              Login Email: <strong>{createdCreds.email}</strong> • Password:{" "}
+              <strong>{createdCreds.password}</strong>
+            </p>
+          </div>
+          <CustomButton
+            size="sm"
+            variant="secondary"
+            onClick={() => setCreatedCreds(null)}
+          >
+            Dismiss
+          </CustomButton>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-3 justify-between">
         <div className="relative flex-1 min-w-[240px] max-w-md">
           <Search className="h-4 w-4 text-[#667085] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -212,19 +253,44 @@ export function BusinessesSection({
             className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-[#101828] dark:text-slate-100 outline-none focus:border-[#3478F6]"
           />
         </div>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-10 px-3 rounded-xl border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-[#101828] dark:text-slate-100"
-        >
-          <option value="all">All Statuses</option>
-          <option value="active">Active Subs</option>
-          <option value="trialing">Trialing</option>
-          <option value="expired">Expired</option>
-          <option value="suspended">Suspended</option>
-          <option value="pending">Pending Verification</option>
-          <option value="verified">Verified</option>
-        </select>
+        <div className="flex items-center gap-2">
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="h-10 px-3 rounded-xl border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-[#101828] dark:text-slate-100"
+          >
+            <option value="all">All Statuses</option>
+            <option value="active">Active Subs</option>
+            <option value="trialing">Trialing</option>
+            <option value="expired">Expired</option>
+            <option value="suspended">Suspended</option>
+            <option value="pending">Pending Verification</option>
+            <option value="verified">Verified</option>
+          </select>
+          <CustomButton
+            onClick={() => {
+              setCreateForm({
+                businessName: "",
+                ownerName: "",
+                email: "",
+                password: "",
+                phone: "",
+                gstin: "",
+                businessType: "retail",
+                city: "",
+                state: "",
+                planSlug: snapshot.plansData.plans[0]?.slug || "pro_999",
+                days: "30",
+              });
+              setCreateOpen(true);
+            }}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Plus className="h-4 w-4" />
+              Create Business
+            </span>
+          </CustomButton>
+        </div>
       </div>
 
       <div className="rounded-2xl border border-[#EAECF0] dark:border-slate-800 bg-white dark:bg-slate-900 overflow-x-auto shadow-xs">
@@ -532,6 +598,199 @@ export function BusinessesSection({
             </div>
           </div>
         )}
+      </CustomModal>
+
+      <CustomModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Create New Business & Login Credentials"
+        subtitle="Provision a verified merchant workspace with owner login access."
+        maxWidthClass="max-w-xl"
+      >
+        <div className="space-y-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="font-medium block mb-1">Business Name *</label>
+              <input
+                value={createForm.businessName}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, businessName: e.target.value })
+                }
+                placeholder="e.g. Sharma Electronics"
+                className="w-full h-9 px-3 rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900"
+              />
+            </div>
+            <div>
+              <label className="font-medium block mb-1">Owner Name *</label>
+              <input
+                value={createForm.ownerName}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, ownerName: e.target.value })
+                }
+                placeholder="e.g. Rajesh Sharma"
+                className="w-full h-9 px-3 rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="font-medium block mb-1">Owner Login Email *</label>
+              <input
+                type="email"
+                value={createForm.email}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, email: e.target.value })
+                }
+                placeholder="owner@shop.in"
+                className="w-full h-9 px-3 rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900"
+              />
+            </div>
+            <div>
+              <label className="font-medium block mb-1">Login Password (min 6) *</label>
+              <input
+                type="text"
+                value={createForm.password}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, password: e.target.value })
+                }
+                placeholder="Set initial password"
+                className="w-full h-9 px-3 rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="font-medium block mb-1">Phone</label>
+              <input
+                value={createForm.phone}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, phone: e.target.value })
+                }
+                placeholder="9876543210"
+                className="w-full h-9 px-3 rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900"
+              />
+            </div>
+            <div>
+              <label className="font-medium block mb-1">Business Type</label>
+              <select
+                value={createForm.businessType}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, businessType: e.target.value })
+                }
+                className="w-full h-9 px-3 rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900"
+              >
+                <option value="retail">Retail Shop</option>
+                <option value="wholesale">Wholesale / Distributor</option>
+                <option value="factory">Factory / Company</option>
+                <option value="services">Services</option>
+              </select>
+            </div>
+            <div>
+              <label className="font-medium block mb-1">GSTIN (Optional)</label>
+              <input
+                value={createForm.gstin}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, gstin: e.target.value.toUpperCase() })
+                }
+                placeholder="27ABCDE1234F1Z5"
+                className="w-full h-9 px-3 rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono uppercase"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="font-medium block mb-1">City</label>
+              <input
+                value={createForm.city}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, city: e.target.value })
+                }
+                className="w-full h-9 px-3 rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900"
+              />
+            </div>
+            <div>
+              <label className="font-medium block mb-1">State</label>
+              <input
+                value={createForm.state}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, state: e.target.value })
+                }
+                className="w-full h-9 px-3 rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="font-medium block mb-1">Subscription Plan</label>
+              <select
+                value={createForm.planSlug}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, planSlug: e.target.value })
+                }
+                className="w-full h-9 px-3 rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900"
+              >
+                <option value="trial">7-Day Free Trial</option>
+                {snapshot.plansData.plans.map((p) => (
+                  <option key={p.slug} value={p.slug}>
+                    {p.name} ({fmtInr(p.monthly_price)}/mo)
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="font-medium block mb-1">Validity (Days)</label>
+              <input
+                type="number"
+                min={1}
+                value={createForm.days}
+                onChange={(e) =>
+                  setCreateForm({ ...createForm, days: e.target.value })
+                }
+                className="w-full h-9 px-3 rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3">
+            <CustomButton variant="secondary" onClick={() => setCreateOpen(false)}>
+              Cancel
+            </CustomButton>
+            <CustomButton
+              disabled={
+                busy ||
+                !createForm.businessName.trim() ||
+                !createForm.ownerName.trim() ||
+                !createForm.email.trim() ||
+                createForm.password.length < 6
+              }
+              onClick={async () => {
+                const ok = await callAction(
+                  "create_business",
+                  {
+                    ...createForm,
+                    days: Number(createForm.days || 30),
+                  },
+                  `Business "${createForm.businessName}" created`
+                );
+                if (ok) {
+                  setCreatedCreds({
+                    businessName: createForm.businessName.trim(),
+                    email: createForm.email.trim().toLowerCase(),
+                    password: createForm.password,
+                    planSlug: createForm.planSlug,
+                  });
+                  setCreateOpen(false);
+                }
+              }}
+            >
+              Create & Provision Login
+            </CustomButton>
+          </div>
+        </div>
       </CustomModal>
     </div>
   );
