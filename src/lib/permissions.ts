@@ -55,7 +55,12 @@ export type Permission =
   | "accounts:create_voucher"
   | "accounts:reverse_voucher"
   | "accounts:reconcile"
-  | "accounts:view_reports";
+  | "accounts:view_reports"
+  | "company:view"
+  | "company:manage_branches"
+  | "company:manage_transfers"
+  | "company:approve_transfers"
+  | "company:manage_warehouse";
 
 const ALL_PERMISSIONS: Permission[] = [
   "dashboard:view",
@@ -113,6 +118,11 @@ const ALL_PERMISSIONS: Permission[] = [
   "accounts:reverse_voucher",
   "accounts:reconcile",
   "accounts:view_reports",
+  "company:view",
+  "company:manage_branches",
+  "company:manage_transfers",
+  "company:approve_transfers",
+  "company:manage_warehouse",
 ];
 
 export const ROLE_PERMISSIONS: Record<BusinessRole, Permission[]> = {

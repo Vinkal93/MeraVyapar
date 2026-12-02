@@ -8,6 +8,7 @@ import {
   getRedirectResult,
   sendEmailVerification,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signInWithRedirect,
   updateProfile,
 } from "firebase/auth";
@@ -116,17 +117,18 @@ export function LoginForm() {
 
   useEffect(() => {
     initFirebaseAnalytics().catch(() => {});
-    // Handle Google redirect sign-in result cleanly with zero COOP popup warnings
+    // Handle Google redirect sign-in result cleanly
     getRedirectResult(firebaseAuth)
       .then(async (cred) => {
         if (!cred) return;
+        sessionStorage.removeItem("mv_google_redirect");
         setLoading(true);
         const idToken = await cred.user.getIdToken();
         const redirectTo = await exchangeFirebaseToken(idToken, { rememberMe: true });
-        router.push(redirectTo);
-        router.refresh();
+        window.location.assign(redirectTo);
       })
       .catch((err) => {
+        sessionStorage.removeItem("mv_google_redirect");
         if (err) setError(formatFirebaseError(err));
       })
       .finally(() => {
@@ -148,8 +150,7 @@ export function LoginForm() {
       );
       const idToken = await cred.user.getIdToken();
       const redirectTo = await exchangeFirebaseToken(idToken, { rememberMe });
-      router.push(redirectTo);
-      router.refresh();
+      window.location.assign(redirectTo);
     } catch (err) {
       setError(formatFirebaseError(err));
     } finally {
@@ -163,9 +164,27 @@ export function LoginForm() {
     setError(null);
 
     try {
-      await signInWithRedirect(firebaseAuth, googleProvider);
+      const cred = await signInWithPopup(firebaseAuth, googleProvider);
+      const idToken = await cred.user.getIdToken();
+      const redirectTo = await exchangeFirebaseToken(idToken, { rememberMe });
+      window.location.assign(redirectTo);
     } catch (err) {
-      setError(formatFirebaseError(err));
+      const code =
+        typeof err === "object" && err !== null && "code" in err
+          ? String((err as { code: string }).code)
+          : "";
+      if (code === "auth/popup-blocked") {
+        try {
+          sessionStorage.setItem("mv_google_redirect", "1");
+          await signInWithRedirect(firebaseAuth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          sessionStorage.removeItem("mv_google_redirect");
+          setError(formatFirebaseError(redirectErr));
+        }
+      } else {
+        setError(formatFirebaseError(err));
+      }
       setLoading(false);
     }
   }
@@ -188,8 +207,7 @@ export function LoginForm() {
         setError(data.error ?? "Demo sign-in failed.");
         return;
       }
-      router.push(data.redirectTo ?? "/dashboard");
-      router.refresh();
+      window.location.assign(data.redirectTo ?? "/dashboard");
     } catch {
       setError("Unable to reach server.");
     } finally {
@@ -379,13 +397,14 @@ export function SignupForm() {
     getRedirectResult(firebaseAuth)
       .then(async (cred) => {
         if (!cred) return;
+        sessionStorage.removeItem("mv_google_redirect");
         setLoading(true);
         const idToken = await cred.user.getIdToken();
         const redirectTo = await exchangeFirebaseToken(idToken, { rememberMe: true });
-        router.push(redirectTo);
-        router.refresh();
+        window.location.assign(redirectTo);
       })
       .catch((err) => {
+        sessionStorage.removeItem("mv_google_redirect");
         if (err) setError(formatFirebaseError(err));
       })
       .finally(() => {
@@ -447,9 +466,35 @@ export function SignupForm() {
     setError(null);
 
     try {
-      await signInWithRedirect(firebaseAuth, googleProvider);
+      const cred = await signInWithPopup(firebaseAuth, googleProvider);
+      const idToken = await cred.user.getIdToken();
+      const redirectTo = await exchangeFirebaseToken(idToken, {
+        name: name.trim() || undefined,
+        phone: phone.trim() || undefined,
+        businessName: businessName.trim() || undefined,
+        businessType: businessType.toLowerCase().replace(/\s+/g, "_"),
+        state: stateName.trim() || undefined,
+        pincode: pincode.trim() || undefined,
+        rememberMe: true,
+      });
+      window.location.assign(redirectTo);
     } catch (err) {
-      setError(formatFirebaseError(err));
+      const code =
+        typeof err === "object" && err !== null && "code" in err
+          ? String((err as { code: string }).code)
+          : "";
+      if (code === "auth/popup-blocked") {
+        try {
+          sessionStorage.setItem("mv_google_redirect", "1");
+          await signInWithRedirect(firebaseAuth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          sessionStorage.removeItem("mv_google_redirect");
+          setError(formatFirebaseError(redirectErr));
+        }
+      } else {
+        setError(formatFirebaseError(err));
+      }
       setLoading(false);
     }
   }

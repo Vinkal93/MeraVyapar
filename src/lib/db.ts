@@ -868,6 +868,106 @@ function initSchema(db: DatabaseSync) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE UNIQUE INDEX IF NOT EXISTS idx_stock_groups_biz ON stock_groups(business_id, name);
+
+    CREATE TABLE IF NOT EXISTS warehouses (
+      id TEXT PRIMARY KEY,
+      company_business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      code TEXT NOT NULL,
+      address TEXT,
+      city TEXT,
+      state TEXT,
+      is_primary INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_wh_biz_code ON warehouses(company_business_id, code);
+
+    CREATE TABLE IF NOT EXISTS company_branches (
+      id TEXT PRIMARY KEY,
+      company_business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      shop_business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      shop_code TEXT NOT NULL,
+      shop_name TEXT NOT NULL,
+      shop_type TEXT NOT NULL DEFAULT 'retail',
+      branch_manager TEXT,
+      phone TEXT,
+      email TEXT,
+      address TEXT,
+      city TEXT,
+      state TEXT,
+      pincode TEXT,
+      opening_date TEXT,
+      assigned_warehouse_id TEXT REFERENCES warehouses(id) ON DELETE SET NULL,
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_branch_comp_code ON company_branches(company_business_id, shop_code);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_branch_shop ON company_branches(shop_business_id);
+
+    CREATE TABLE IF NOT EXISTS company_shop_credentials (
+      id TEXT PRIMARY KEY,
+      company_business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      branch_id TEXT NOT NULL REFERENCES company_branches(id) ON DELETE CASCADE,
+      shop_business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      company_code TEXT NOT NULL,
+      shop_code TEXT NOT NULL,
+      employee_id TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'manager',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      last_login_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_shop_cred_lookup ON company_shop_credentials(company_code, employee_id);
+
+    CREATE TABLE IF NOT EXISTS warehouse_stock (
+      id TEXT PRIMARY KEY,
+      company_business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      warehouse_id TEXT NOT NULL REFERENCES warehouses(id) ON DELETE CASCADE,
+      product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      quantity INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_wh_stock_uniq ON warehouse_stock(warehouse_id, product_id);
+
+    CREATE TABLE IF NOT EXISTS stock_transfers (
+      id TEXT PRIMARY KEY,
+      company_business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      transfer_no TEXT NOT NULL,
+      source_type TEXT NOT NULL CHECK (source_type IN ('warehouse','shop')),
+      source_id TEXT NOT NULL,
+      source_name TEXT NOT NULL,
+      destination_type TEXT NOT NULL CHECK (destination_type IN ('warehouse','shop')),
+      destination_id TEXT NOT NULL,
+      destination_name TEXT NOT NULL,
+      transfer_date TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending_approval' CHECK (status IN ('draft','pending_approval','approved','dispatched','partially_received','received','rejected','cancelled')),
+      notes TEXT,
+      authorized_by TEXT,
+      idempotency_key TEXT,
+      created_by TEXT,
+      created_by_name TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_transfers_no ON stock_transfers(company_business_id, transfer_no);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_transfers_idem ON stock_transfers(company_business_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+    CREATE TABLE IF NOT EXISTS stock_transfer_items (
+      id TEXT PRIMARY KEY,
+      transfer_id TEXT NOT NULL REFERENCES stock_transfers(id) ON DELETE CASCADE,
+      product_id TEXT NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
+      product_name TEXT NOT NULL,
+      sku TEXT NOT NULL,
+      requested_qty INTEGER NOT NULL,
+      dispatched_qty INTEGER NOT NULL DEFAULT 0,
+      accepted_qty INTEGER NOT NULL DEFAULT 0,
+      damaged_qty INTEGER NOT NULL DEFAULT 0,
+      rejected_qty INTEGER NOT NULL DEFAULT 0,
+      in_transit_qty INTEGER NOT NULL DEFAULT 0
+    );
   `);
 
   ensureColumns(db, "businesses", [
@@ -902,6 +1002,9 @@ function initSchema(db: DatabaseSync) {
     { name: "website", def: "TEXT" },
     { name: "updated_by", def: "TEXT" },
     { name: "updated_at", def: "TEXT" },
+    { name: "account_model", def: "TEXT NOT NULL DEFAULT 'independent'" },
+    { name: "company_code", def: "TEXT" },
+    { name: "parent_company_id", def: "TEXT" },
   ]);
 
   ensureColumns(db, "business_members", [

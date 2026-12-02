@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { LoginForm } from "@/components/auth/auth-forms";
+import { PortalAuthSelector } from "@/components/auth/portal-auth-selector";
 import { BrandLogo } from "@/components/brand-logo";
 import { CopyrightYear } from "@/components/copyright-year";
 import { SITE_CONFIG } from "@/config/site";
@@ -46,7 +46,7 @@ export default function LoginPage() {
           Sign in to access your {SITE_CONFIG.name} dashboard.
         </p>
 
-        <LoginForm />
+        <PortalAuthSelector />
       </main>
 
       <p className="text-center text-xs text-[#68738A]">

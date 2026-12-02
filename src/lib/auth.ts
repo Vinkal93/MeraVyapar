@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { getDb } from "./db";
@@ -64,11 +64,16 @@ export function createSession(userId: string, activeBusinessId: string): string 
 
 export async function setSessionCookie(sessionId: string, rememberMe = true) {
   const cookieStore = await cookies();
+  const h = await headers();
+  const proto = h.get("x-forwarded-proto") || "";
+  const origin = h.get("origin") || h.get("referer") || "";
+  const isHttps = proto === "https" || origin.startsWith("https://");
+
   cookieStore.set(SESSION_COOKIE_NAME, sessionId, {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttps,
     ...(rememberMe ? { maxAge: 30 * 24 * 60 * 60 } : { maxAge: SESSION_DAYS * 24 * 60 * 60 }),
   });
 }

@@ -53,6 +53,7 @@ const MENU_ITEMS: NavMenuItem[] = [
   { label: "Accounts", href: "/accounts", icon: Landmark, permission: "accounts:view" },
   { label: "Reports", href: "/reports", icon: BarChart3, permission: "reports:view" },
   { label: "GST & Tax", href: "/gst-tax", icon: FileSpreadsheet, permission: "gst:view" },
+  { label: "Company Admin", href: "/company", icon: Building2, permission: "company:view" },
   { label: "Settings", href: "/settings", icon: Settings, permission: "settings:manage" },
 ];
 
