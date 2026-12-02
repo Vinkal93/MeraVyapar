@@ -61,6 +61,7 @@ export function PlanSelectionModal({
         return;
       }
       showToast("7-Day Free Trial activated! Welcome to Mera Vyapar.", "success");
+      onClose();
       window.location.reload();
     } catch {
       setErrorMsg("Network error activating trial.");
@@ -121,6 +122,7 @@ export function PlanSelectionModal({
             return;
           }
           showToast(`${order.planName} activated successfully!`, "success");
+          onClose();
           window.location.reload();
         },
       });
@@ -135,9 +137,7 @@ export function PlanSelectionModal({
   return (
     <CustomModal
       open={open}
-      onClose={() => {
-        if (!forceSelection) onClose();
-      }}
+      onClose={onClose}
       title={
         subscription.isExpired
           ? "Your Plan Has Expired — Choose a Plan to Continue"
