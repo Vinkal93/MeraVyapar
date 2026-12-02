@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { motion, useReducedMotion } from "framer-motion";
 import { Sparkles } from "lucide-react";
 import type { SessionContext } from "@/lib/auth";
 import type { SubscriptionState } from "@/lib/billing-service";
@@ -18,6 +20,8 @@ export function AppLayout({
   subscription: SubscriptionState;
   children: ReactNode;
 }) {
+  const pathname = usePathname();
+  const prefersReducedMotion = useReducedMotion();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [planModalOpen, setPlanModalOpen] = useState(
@@ -61,7 +65,16 @@ export function AppLayout({
               </button>
             </div>
           )}
-          <main className="flex-1 min-w-0">{children}</main>
+          <main className="flex-1 min-w-0">
+            <motion.div
+              key={pathname}
+              initial={prefersReducedMotion ? false : { opacity: 0.9, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.14, ease: "easeOut" }}
+            >
+              {children}
+            </motion.div>
+          </main>
         </div>
       </div>
 

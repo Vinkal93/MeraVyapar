@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
@@ -76,11 +76,29 @@ export function AppSidebar({
   const router = useRouter();
   const [accountOpen, setAccountOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const [inventoryOpen, setInventoryOpen] = useState(() =>
+    pathname.startsWith("/inventory")
+  );
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
   const prefersReducedMotion = useReducedMotion();
 
   const visibleItems = MENU_ITEMS.filter((item) =>
     hasPermission(session.activeBusiness.role, item.permission)
   );
+
+  useEffect(() => {
+    setPendingHref(null);
+    if (pathname.startsWith("/inventory")) {
+      setInventoryOpen(true);
+    }
+  }, [pathname]);
+
+  useEffect(() => {
+    for (const item of visibleItems) {
+      router.prefetch(item.href);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router]);
 
   async function handleLogout() {
     await signOut(firebaseAuth).catch(() => {});
@@ -109,10 +127,11 @@ export function AppSidebar({
 
   const sidebarContent = (isMobile: boolean) => {
     const isCompact = !isMobile && collapsed;
+    const activePath = pendingHref || pathname;
     return (
-      <div className="flex h-full flex-col justify-between bg-white border-r border-[#EAECF0]">
+      <div className="flex h-full flex-col bg-white border-r border-[#EAECF0] dark:bg-slate-900 dark:border-slate-800">
         {/* Top Logo + Collapse */}
-        <div className="p-3.5">
+        <div className="shrink-0 p-3.5 pb-2">
           <div className="flex items-center justify-between gap-2 px-1">
             {!isCompact ? (
               <BrandLogo href="/dashboard" compact />
@@ -161,23 +180,74 @@ export function AppSidebar({
           )}
 
           {!isCompact && (
-            <p className="mt-5 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-[#98A2B3]">
+            <p className="mt-4 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-[#98A2B3]">
               Main Menu
             </p>
           )}
+        </div>
 
-          <nav aria-label="Main application navigation" className="mt-2 space-y-1">
+        {/* Scrollable Navigation */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pb-3">
+          <nav aria-label="Main application navigation" className="space-y-1">
             {visibleItems.map((item) => {
               const Icon = item.icon;
               const isActive =
-                pathname === item.href ||
-                (item.href !== "/dashboard" && pathname.startsWith(item.href));
+                activePath === item.href ||
+                (item.href !== "/dashboard" && activePath.startsWith(item.href));
+              const isInventory = item.href === "/inventory";
 
-              const linkEl = (
+              const linkEl = isInventory && !isCompact ? (
+                <div
+                  key={item.href}
+                  className={`flex items-center justify-between rounded-xl border transition-all duration-150 ${
+                    isActive
+                      ? "bg-[#F7F8FA] font-semibold text-[#172033] border-[#EAECF0] shadow-2xs dark:bg-slate-800/90 dark:text-white dark:border-slate-700"
+                      : "border-transparent font-medium text-[#667085] hover:bg-[#F7F8FA]/70 hover:text-[#172033] dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-white"
+                  }`}
+                >
+                  <Link
+                    href={item.href}
+                    prefetch
+                    onClick={() => {
+                      setPendingHref(item.href);
+                      setInventoryOpen((prev) => !prev);
+                      if (isMobile) onCloseMobile();
+                    }}
+                    className="flex flex-1 items-center gap-3 px-3 py-2.5 text-[13px] focus:outline-none active:scale-[0.98]"
+                  >
+                    <Icon
+                      className={`h-4 w-4 shrink-0 ${
+                        isActive
+                          ? "text-[#172033] dark:text-white"
+                          : "text-[#667085] dark:text-slate-400"
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label="Toggle inventory submenu"
+                    aria-expanded={inventoryOpen}
+                    onClick={() => setInventoryOpen((prev) => !prev)}
+                    className="mr-1.5 flex h-7 w-7 items-center justify-center rounded-lg text-[#667085] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  >
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                        inventoryOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+                </div>
+              ) : (
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={isMobile ? onCloseMobile : undefined}
+                  prefetch
+                  onClick={() => {
+                    setPendingHref(item.href);
+                    if (isMobile) onCloseMobile();
+                  }}
                   className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-[13px] transition-all duration-150 active:scale-[0.98] focus:outline-none ${
                     isCompact ? "justify-center px-0" : ""
                   } ${
@@ -205,30 +275,39 @@ export function AppSidebar({
               ) : (
                 <div key={item.href}>
                   {linkEl}
-                  {item.href === "/inventory" && (
-                    <div className="ml-6 mt-1 space-y-0.5 border-l border-[#EAECF0] pl-3">
-                      <Link
-                        href="/inventory"
-                        onClick={isMobile ? onCloseMobile : undefined}
-                        className="block rounded-lg px-2 py-1 text-[12px] font-medium text-[#667085] hover:bg-[#F7F8FA] hover:text-[#172033] dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-white"
-                      >
-                        Stock Items
-                      </Link>
-                      <Link
-                        href="/inventory?tab=groups"
-                        onClick={isMobile ? onCloseMobile : undefined}
-                        className="block rounded-lg px-2 py-1 text-[12px] font-medium text-[#667085] hover:bg-[#F7F8FA] hover:text-[#172033] dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-white"
-                      >
-                        Stock Groups
-                      </Link>
-                      <Link
-                        href="/inventory?tab=units"
-                        onClick={isMobile ? onCloseMobile : undefined}
-                        className="block rounded-lg px-2 py-1 text-[12px] font-medium text-[#667085] hover:bg-[#F7F8FA] hover:text-[#172033] dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-white"
-                      >
-                        Units
-                      </Link>
-                    </div>
+                  {isInventory && (
+                    <AnimatePresence initial={false}>
+                      {inventoryOpen && (
+                        <motion.div
+                          initial={prefersReducedMotion ? { opacity: 1 } : { height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={prefersReducedMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                          transition={{ duration: 0.16, ease: "easeOut" }}
+                          className="overflow-hidden"
+                        >
+                          <div className="ml-6 mt-1 space-y-0.5 border-l border-[#EAECF0] dark:border-slate-800 pl-3">
+                            {[
+                              { label: "Stock Items", href: "/inventory" },
+                              { label: "Stock Groups", href: "/inventory?tab=groups" },
+                              { label: "Units", href: "/inventory?tab=units" },
+                            ].map((sub) => (
+                              <Link
+                                key={sub.href}
+                                href={sub.href}
+                                prefetch
+                                onClick={() => {
+                                  setPendingHref("/inventory");
+                                  if (isMobile) onCloseMobile();
+                                }}
+                                className="block rounded-lg px-2 py-1.5 text-[12px] font-medium text-[#667085] hover:bg-[#F7F8FA] hover:text-[#172033] dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-white transition-colors"
+                              >
+                                {sub.label}
+                              </Link>
+                            ))}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   )}
                 </div>
               );
@@ -237,7 +316,7 @@ export function AppSidebar({
         </div>
 
         {/* Bottom Account & Pro Upgrade */}
-        <div className="p-3.5 space-y-3 border-t border-[#EAECF0]">
+        <div className="shrink-0 p-3.5 space-y-3 border-t border-[#EAECF0] dark:border-slate-800">
           {!isCompact && (
             <p className="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#98A2B3]">
               Account
