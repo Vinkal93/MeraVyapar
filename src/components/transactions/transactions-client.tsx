@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { AlertTriangle, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, Eye, Search, Trash2 } from "lucide-react";
 import {
   CustomBadge,
   CustomButton,
@@ -19,6 +19,10 @@ const TYPE_PILLS = [
   { value: "all", label: "All" },
   { value: "sale", label: "Sales" },
   { value: "purchase", label: "Purchase" },
+  { value: "customer_payment", label: "Customer Receipts" },
+  { value: "supplier_payment", label: "Supplier Payments" },
+  { value: "sales_return", label: "Sales Returns" },
+  { value: "purchase_return", label: "Purchase Returns" },
   { value: "contra", label: "Contra" },
   { value: "payment", label: "Payment" },
   { value: "receipt", label: "Receipt" },
@@ -40,6 +44,14 @@ export function TransactionsClient({
   const [deleteTarget, setDeleteTarget] = useState<UnifiedTransactionItem | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const [detailTarget, setDetailTarget] = useState<UnifiedTransactionItem | null>(null);
+  const [detailData, setDetailData] = useState<{
+    header: Record<string, unknown> | null;
+    items: Array<Record<string, unknown>>;
+    ledgerEntries: Array<Record<string, unknown>>;
+  } | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((item) => {
@@ -54,6 +66,23 @@ export function TransactionsClient({
       );
     });
   }, [items, typeFilter, search]);
+
+  async function openDetails(item: UnifiedTransactionItem) {
+    setDetailTarget(item);
+    setDetailData(null);
+    setLoadingDetail(true);
+    try {
+      const res = await fetch(
+        `/api/transactions?mode=detail&id=${encodeURIComponent(item.id)}&category=${encodeURIComponent(item.category)}`
+      );
+      if (res.ok) {
+        const json = await res.json();
+        setDetailData(json.detail);
+      }
+    } finally {
+      setLoadingDetail(false);
+    }
+  }
 
   async function confirmDelete() {
     if (!deleteTarget) return;
@@ -77,7 +106,10 @@ export function TransactionsClient({
         prev.filter((i) => !(i.id === deleteTarget.id && i.category === deleteTarget.category))
       );
       setDeleteTarget(null);
-      showToast("Transaction & all linked ledger/stock entries reversed.", "success");
+      showToast(
+        "Transaction & all linked Stock, Cash/Bank & Ledger entries reversed.",
+        "success"
+      );
     } finally {
       setDeleting(false);
     }
@@ -87,7 +119,7 @@ export function TransactionsClient({
     <PageContainer>
       <PageHeading
         title="All Transactions"
-        subtitle="Unified ledger across Sales, Purchases, Contra, Payments, Receipts, Journals & Expenses"
+        subtitle="Unified ledger across Sales, Purchases, Payments, Returns, Contra, Journals & Expenses"
       />
 
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -99,7 +131,7 @@ export function TransactionsClient({
                 key={pill.value}
                 type="button"
                 onClick={() => setTypeFilter(pill.value)}
-                className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                   active
                     ? "bg-[#172033] text-white dark:bg-indigo-600"
                     : "border border-[#EAECF0] bg-white text-[#667085] hover:bg-[#F7F8FA] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
@@ -111,7 +143,7 @@ export function TransactionsClient({
           })}
         </div>
 
-        <div className="relative w-full sm:w-72">
+        <div className="relative w-full sm:w-72 shrink-0">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#667085]" />
           <input
             type="text"
@@ -127,7 +159,7 @@ export function TransactionsClient({
         {filtered.length === 0 ? (
           <EmptyState
             title="No transactions found"
-            description="Try changing your filter or create a new sale, purchase, or accounting voucher."
+            description="Try changing your filter or create a new sale, purchase, payment, or voucher."
           />
         ) : (
           <div className="overflow-x-auto">
@@ -140,7 +172,7 @@ export function TransactionsClient({
                   <th className="py-2.5 pr-4">Party / Description</th>
                   <th className="py-2.5 pr-4 text-right">Amount</th>
                   <th className="py-2.5 pr-4">Status</th>
-                  {canDelete && <th className="py-2.5 text-right">Action</th>}
+                  <th className="py-2.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EAECF0]">
@@ -150,16 +182,16 @@ export function TransactionsClient({
                     <td className="py-3 pr-4">
                       <CustomBadge
                         tone={
-                          item.type === "sale"
+                          item.type === "sale" || item.type === "customer_payment"
                             ? "blue"
-                            : item.type === "purchase"
+                            : item.type === "purchase" || item.type === "supplier_payment"
                             ? "green"
-                            : item.type === "expense"
+                            : item.type.includes("return") || item.type === "expense"
                             ? "red"
                             : "purple"
                         }
                       >
-                        {item.type}
+                        {item.type.replace(/_/g, " ")}
                       </CustomBadge>
                     </td>
                     <td className="py-3 pr-4 font-mono text-xs font-semibold text-[#172033]">
@@ -174,9 +206,17 @@ export function TransactionsClient({
                     <td className="py-3 pr-4">
                       <CustomBadge tone="neutral">{item.status}</CustomBadge>
                     </td>
-                    {canDelete && (
-                      <td className="py-3 text-right">
-                        {item.canDelete && (
+                    <td className="py-3 text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        <CustomButton
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => openDetails(item)}
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          View
+                        </CustomButton>
+                        {canDelete && item.canDelete && (
                           <CustomButton
                             size="sm"
                             variant="danger"
@@ -186,8 +226,8 @@ export function TransactionsClient({
                             Delete
                           </CustomButton>
                         )}
-                      </td>
-                    )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -196,6 +236,80 @@ export function TransactionsClient({
         )}
       </div>
 
+      {/* VIEW DETAILS MODAL */}
+      <CustomModal
+        open={Boolean(detailTarget)}
+        onClose={() => setDetailTarget(null)}
+        title={detailTarget ? `${detailTarget.referenceNo} — Details` : "Transaction Details"}
+        maxWidthClass="max-w-2xl"
+      >
+        {detailTarget && (
+          <div className="space-y-4 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F7F8FA] p-3.5">
+              <div>
+                <p className="font-semibold text-[#172033]">{detailTarget.partyOrTitle}</p>
+                <p className="text-xs text-[#667085]">
+                  {detailTarget.date} • {detailTarget.type.replace(/_/g, " ").toUpperCase()}
+                </p>
+              </div>
+              <p className="text-lg font-bold text-[#172033]">
+                ₹{Math.round(detailTarget.amount).toLocaleString("en-IN")}
+              </p>
+            </div>
+
+            {loadingDetail ? (
+              <p className="text-xs text-[#667085]">Loading line items & ledger entries...</p>
+            ) : (
+              <>
+                {detailData && detailData.items.length > 0 && (
+                  <div>
+                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#667085]">
+                      Line Items
+                    </p>
+                    <div className="divide-y divide-[#EAECF0] rounded-xl border border-[#EAECF0]">
+                      {detailData.items.map((it, idx) => (
+                        <div key={idx} className="flex items-center justify-between px-3 py-2 text-xs">
+                          <span className="font-medium text-[#172033]">
+                            {String(it.product_name || "")} × {String(it.quantity || 0)}
+                          </span>
+                          <span className="font-semibold">
+                            ₹{Math.round(Number(it.line_total || 0)).toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {detailData && detailData.ledgerEntries.length > 0 && (
+                  <div>
+                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#667085]">
+                      Double-Entry Accounting Impact
+                    </p>
+                    <div className="divide-y divide-[#EAECF0] rounded-xl border border-[#EAECF0]">
+                      {detailData.ledgerEntries.map((ent, idx) => (
+                        <div key={idx} className="flex items-center justify-between px-3 py-2 text-xs">
+                          <span className="font-medium text-[#172033]">
+                            {String(ent.ledger_name || "")}{" "}
+                            <span className="text-[#667085]">({String(ent.ledger_code || "")})</span>
+                          </span>
+                          <span className="font-mono font-semibold">
+                            {Number(ent.debit || 0) > 0
+                              ? `Dr ₹${Number(ent.debit).toLocaleString("en-IN")}`
+                              : `Cr ₹${Number(ent.credit).toLocaleString("en-IN")}`}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </CustomModal>
+
+      {/* CONFIRM DELETE MODAL */}
       <CustomModal
         open={Boolean(deleteTarget)}
         onClose={() => !deleting && setDeleteTarget(null)}
@@ -207,11 +321,11 @@ export function TransactionsClient({
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <div>
                 <p className="font-semibold">
-                  Delete {deleteTarget.type.toUpperCase()} ({deleteTarget.referenceNo}) — ₹
+                  Delete {deleteTarget.type.replace(/_/g, " ").toUpperCase()} ({deleteTarget.referenceNo}) — ₹
                   {Math.round(deleteTarget.amount).toLocaleString("en-IN")}?
                 </p>
                 <p className="mt-1">
-                  All linked entries across Inventory Stock, Party Ledgers, and Accounts will be reversed and removed automatically.
+                  All linked entries across Inventory Stock, Cash/Bank Balances, Party Ledgers, and Accounts will be reversed automatically.
                 </p>
               </div>
             </div>

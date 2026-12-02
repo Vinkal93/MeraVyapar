@@ -1,0 +1,519 @@
+import crypto from "node:crypto";
+import { recordAuditEvent } from "./audit-service";
+import { getDb } from "./db";
+import { getRazorpayCredentials } from "./su-service";
+
+export type SubscriptionPlanId = "none" | "trial" | "starter_499" | "pro_999";
+export type PaidPlanId = "starter_499" | "pro_999";
+export type SubscriptionStatus = "pending" | "trialing" | "active" | "expired";
+
+export interface PlanDefinition {
+  id: Exclude<SubscriptionPlanId, "none">;
+  name: string;
+  priceInr: number;
+  amountPaise: number;
+  durationDays: number;
+  gstAllowed: boolean;
+  badge: string;
+  description: string;
+  features: string[];
+}
+
+export const SUBSCRIPTION_PLANS: Record<
+  Exclude<SubscriptionPlanId, "none">,
+  PlanDefinition
+> = {
+  trial: {
+    id: "trial",
+    name: "7-Day Free Trial",
+    priceInr: 0,
+    amountPaise: 0,
+    durationDays: 7,
+    gstAllowed: true,
+    badge: "1 Week Free",
+    description: "Try all Mera Vyapar billing, inventory, accounting & GST features free for 7 days.",
+    features: [
+      "Full Dashboard, Sales, Purchase & Inventory",
+      "Double-Entry Accounts, Cash & Bank",
+      "GST & Tax Reports included during trial",
+      "Single-use 7-day trial per business",
+    ],
+  },
+  starter_499: {
+    id: "starter_499",
+    name: "Starter Plan (Without GST)",
+    priceInr: 499,
+    amountPaise: 49900,
+    durationDays: 30,
+    gstAllowed: false,
+    badge: "₹499 / month",
+    description: "Ideal for non-GST retail shops, traders & service businesses.",
+    features: [
+      "Unlimited Non-GST Sales & Purchase Bills",
+      "Inventory, Stock Ledger & Barcode Billing",
+      "Customers, Suppliers & Payment Tracking",
+      "Double-Entry Accounts, Cash/Bank & Transactions",
+    ],
+  },
+  pro_999: {
+    id: "pro_999",
+    name: "Pro Plan (With GST & All Reports)",
+    priceInr: 999,
+    amountPaise: 99900,
+    durationDays: 30,
+    gstAllowed: true,
+    badge: "₹999 / month",
+    description: "Complete GST compliance, GSTR-1/3B, E-Invoice, Multi-Shop & PDF Exports.",
+    features: [
+      "Everything in Starter Plan",
+      "Full GST Billing, CGST / SGST / IGST & HSN/SAC",
+      "GSTR-1, GSTR-3B, ITC & GSTR-2B Reconciliation",
+      "GST PDF Exports, E-Invoice/E-Way Bill & Company Admin",
+    ],
+  },
+};
+
+export class RazorpayConfigError extends Error {
+  constructor(message = "Razorpay API keys (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are not configured.") {
+    super(message);
+    this.name = "RazorpayConfigError";
+  }
+}
+
+export interface SubscriptionState {
+  plan: SubscriptionPlanId;
+  status: SubscriptionStatus;
+  trialStartedAt: string | null;
+  trialEndsAt: string | null;
+  planExpiresAt: string | null;
+  trialDaysRemaining: number;
+  trialEligible: boolean;
+  gstAllowed: boolean;
+  needsPlanSelection: boolean;
+  isExpired: boolean;
+}
+
+export function getSubscriptionState(businessId: string): SubscriptionState {
+  const db = getDb();
+  const row = db
+    .prepare(
+      `SELECT COALESCE(subscription_plan, 'none') as subscription_plan,
+              COALESCE(subscription_status, 'pending') as subscription_status,
+              trial_started_at, trial_ends_at, plan_expires_at
+       FROM businesses WHERE id = ?`
+    )
+    .get(businessId) as
+    | {
+        subscription_plan: SubscriptionPlanId;
+        subscription_status: SubscriptionStatus;
+        trial_started_at: string | null;
+        trial_ends_at: string | null;
+        plan_expires_at: string | null;
+      }
+    | undefined;
+
+  if (!row) {
+    throw new Error("Business not found.");
+  }
+
+  const nowMs = Date.now();
+  const plan = row.subscription_plan;
+  let status = row.subscription_status;
+
+  if (status === "trialing" && row.trial_ends_at) {
+    const endMs = new Date(row.trial_ends_at).getTime();
+    if (Number.isFinite(endMs) && nowMs > endMs) {
+      status = "expired";
+      db.prepare(
+        "UPDATE businesses SET subscription_status = 'expired' WHERE id = ?"
+      ).run(businessId);
+    }
+  } else if (status === "active" && row.plan_expires_at) {
+    const endMs = new Date(row.plan_expires_at).getTime();
+    if (Number.isFinite(endMs) && nowMs > endMs) {
+      status = "expired";
+      db.prepare(
+        "UPDATE businesses SET subscription_status = 'expired' WHERE id = ?"
+      ).run(businessId);
+    }
+  }
+
+  let trialDaysRemaining = 0;
+  if (status === "trialing" && row.trial_ends_at) {
+    const diff = new Date(row.trial_ends_at).getTime() - nowMs;
+    trialDaysRemaining = Math.max(0, Math.ceil(diff / (24 * 60 * 60 * 1000)));
+  }
+
+  const trialEligible = !row.trial_started_at;
+  const gstAllowed =
+    plan === "pro_999" || (plan === "trial" && status === "trialing");
+  const isExpired = status === "expired";
+  const needsPlanSelection =
+    plan === "none" || status === "pending" || status === "expired";
+
+  return {
+    plan,
+    status,
+    trialStartedAt: row.trial_started_at,
+    trialEndsAt: row.trial_ends_at,
+    planExpiresAt: row.plan_expires_at,
+    trialDaysRemaining,
+    trialEligible,
+    gstAllowed,
+    needsPlanSelection,
+    isExpired,
+  };
+}
+
+export function activateFreeTrial(
+  businessId: string,
+  userId: string,
+  userName: string
+): SubscriptionState {
+  const db = getDb();
+  const cur = db
+    .prepare("SELECT trial_started_at FROM businesses WHERE id = ?")
+    .get(businessId) as { trial_started_at: string | null } | undefined;
+
+  if (!cur) throw new Error("Business not found.");
+  if (cur.trial_started_at) {
+    throw new Error(
+      "Free 7-day trial has already been used for this business. Please choose a monthly plan."
+    );
+  }
+
+  const now = new Date();
+  const ends = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  const startIso = now.toISOString();
+  const endIso = ends.toISOString();
+
+  db.exec("BEGIN");
+  try {
+    db.prepare(
+      `UPDATE businesses
+       SET subscription_plan = 'trial',
+           subscription_status = 'trialing',
+           plan = 'trial',
+           trial_started_at = ?,
+           trial_ends_at = ?,
+           gst_enabled = 1
+       WHERE id = ?`
+    ).run(startIso, endIso, businessId);
+
+    db.prepare(
+      `INSERT INTO subscription_payments (
+         id, business_id, user_id, plan_id, amount_paise, currency,
+         status, period_start, period_end
+       ) VALUES (?, ?, ?, 'trial', 0, 'INR', 'paid', ?, ?)`
+    ).run(`sub_${crypto.randomUUID()}`, businessId, userId, startIso, endIso);
+
+    recordAuditEvent(db, {
+      businessId,
+      userId,
+      userName,
+      module: "settings",
+      actionType: "Free Trial Activated",
+      entityType: "subscription",
+      entityId: businessId,
+      description: `Activated 7-day free trial (expires ${endIso.slice(0, 10)})`,
+    });
+
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+
+  return getSubscriptionState(businessId);
+}
+
+export async function createRazorpayOrder(
+  businessId: string,
+  userId: string,
+  planId: PaidPlanId
+) {
+  const { keyId, keySecret } = getRazorpayCredentials();
+  if (!keyId || !keySecret) {
+    throw new RazorpayConfigError();
+  }
+
+  const plan = SUBSCRIPTION_PLANS[planId];
+  if (!plan || plan.amountPaise <= 0) {
+    throw new Error("Invalid paid subscription plan selected.");
+  }
+
+  const receipt = `mv_${businessId.slice(0, 10)}_${Date.now()}`;
+  const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+
+  const rzpRes = await fetch("https://api.razorpay.com/v1/orders", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Basic ${authHeader}`,
+    },
+    body: JSON.stringify({
+      amount: plan.amountPaise,
+      currency: "INR",
+      receipt,
+      notes: {
+        businessId,
+        userId,
+        planId,
+      },
+    }),
+  });
+
+  if (!rzpRes.ok) {
+    const errText = await rzpRes.text();
+    throw new Error(`Razorpay order creation failed: ${errText || rzpRes.status}`);
+  }
+
+  const order = (await rzpRes.json()) as {
+    id: string;
+    amount: number;
+    currency: string;
+  };
+
+  const db = getDb();
+  db.prepare(
+    `INSERT INTO subscription_payments (
+       id, business_id, user_id, plan_id, amount_paise, currency,
+       razorpay_order_id, status
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, 'created')`
+  ).run(
+    `sub_${crypto.randomUUID()}`,
+    businessId,
+    userId,
+    planId,
+    order.amount,
+    order.currency || "INR",
+    order.id
+  );
+
+  return {
+    orderId: order.id,
+    amount: order.amount,
+    currency: order.currency || "INR",
+    keyId,
+    planId,
+    planName: plan.name,
+  };
+}
+
+export function verifyRazorpaySignature(params: {
+  orderId: string;
+  paymentId: string;
+  signature: string;
+  secret: string;
+}): boolean {
+  if (!params.orderId || !params.paymentId || !params.signature || !params.secret) {
+    return false;
+  }
+  const expected = crypto
+    .createHmac("sha256", params.secret)
+    .update(`${params.orderId}|${params.paymentId}`)
+    .digest("hex");
+
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(params.signature.trim(), "utf8");
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+export function completeRazorpayPayment(
+  businessId: string,
+  userId: string,
+  userName: string,
+  input: {
+    planId: PaidPlanId;
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  },
+  secretOverride?: string
+): SubscriptionState {
+  const secret = secretOverride || getRazorpayCredentials().keySecret;
+  if (!secret) {
+    throw new RazorpayConfigError();
+  }
+
+  const isValid = verifyRazorpaySignature({
+    orderId: input.razorpay_order_id,
+    paymentId: input.razorpay_payment_id,
+    signature: input.razorpay_signature,
+    secret,
+  });
+
+  if (!isValid) {
+    throw new Error("Invalid Razorpay payment signature. Verification failed.");
+  }
+
+  const plan = SUBSCRIPTION_PLANS[input.planId];
+  if (!plan) {
+    throw new Error("Invalid subscription plan.");
+  }
+
+  const now = new Date();
+  const expires = new Date(now.getTime() + plan.durationDays * 24 * 60 * 60 * 1000);
+  const startIso = now.toISOString();
+  const endIso = expires.toISOString();
+
+  const db = getDb();
+  db.exec("BEGIN");
+  try {
+    const existing = db
+      .prepare(
+        "SELECT id FROM subscription_payments WHERE business_id = ? AND razorpay_order_id = ? LIMIT 1"
+      )
+      .get(businessId, input.razorpay_order_id) as { id: string } | undefined;
+
+    if (existing) {
+      db.prepare(
+        `UPDATE subscription_payments
+         SET razorpay_payment_id = ?, razorpay_signature = ?, status = 'paid',
+             period_start = ?, period_end = ?
+         WHERE id = ?`
+      ).run(
+        input.razorpay_payment_id,
+        input.razorpay_signature,
+        startIso,
+        endIso,
+        existing.id
+      );
+    } else {
+      db.prepare(
+        `INSERT INTO subscription_payments (
+           id, business_id, user_id, plan_id, amount_paise, currency,
+           razorpay_order_id, razorpay_payment_id, razorpay_signature,
+           status, period_start, period_end
+         ) VALUES (?, ?, ?, ?, ?, 'INR', ?, ?, ?, 'paid', ?, ?)`
+      ).run(
+        `sub_${crypto.randomUUID()}`,
+        businessId,
+        userId,
+        input.planId,
+        plan.amountPaise,
+        input.razorpay_order_id,
+        input.razorpay_payment_id,
+        input.razorpay_signature,
+        startIso,
+        endIso
+      );
+    }
+
+    db.prepare(
+      `UPDATE businesses
+       SET subscription_plan = ?,
+           subscription_status = 'active',
+           plan = ?,
+           plan_expires_at = ?,
+           gst_enabled = ?
+       WHERE id = ?`
+    ).run(
+      input.planId,
+      input.planId === "pro_999" ? "pro" : "starter",
+      endIso,
+      plan.gstAllowed ? 1 : 0,
+      businessId
+    );
+
+    recordAuditEvent(db, {
+      businessId,
+      userId,
+      userName,
+      module: "settings",
+      actionType: "Subscription Activated",
+      entityType: "subscription",
+      entityId: businessId,
+      transactionRef: input.razorpay_payment_id,
+      description: `Activated ${plan.name} (₹${plan.priceInr}/mo) via Razorpay`,
+    });
+
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+
+  return getSubscriptionState(businessId);
+}
+
+export function verifyRazorpayWebhookSignature(
+  rawBody: string,
+  signature: string,
+  secret: string
+): boolean {
+  if (!rawBody || !signature || !secret) return false;
+  const expected = crypto
+    .createHmac("sha256", secret)
+    .update(rawBody)
+    .digest("hex");
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(signature.trim(), "utf8");
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+export function handleRazorpayWebhook(
+  rawBody: string,
+  signature: string,
+  secretOverride?: string
+) {
+  const secret = secretOverride || getRazorpayCredentials().webhookSecret;
+  if (!secret) {
+    throw new RazorpayConfigError("RAZORPAY_WEBHOOK_SECRET is not configured.");
+  }
+  if (!verifyRazorpayWebhookSignature(rawBody, signature, secret)) {
+    throw new Error("Invalid Razorpay webhook signature.");
+  }
+
+  const event = JSON.parse(rawBody) as {
+    event?: string;
+    payload?: {
+      payment?: {
+        entity?: {
+          id?: string;
+          order_id?: string;
+          notes?: { businessId?: string; userId?: string; planId?: PaidPlanId };
+        };
+      };
+    };
+  };
+
+  if (event.event === "payment.captured" || event.event === "order.paid") {
+    const payEntity = event.payload?.payment?.entity;
+    const businessId = payEntity?.notes?.businessId;
+    const planId = payEntity?.notes?.planId;
+    const orderId = payEntity?.order_id;
+    const paymentId = payEntity?.id;
+    if (businessId && planId && orderId && paymentId) {
+      const db = getDb();
+      const plan = SUBSCRIPTION_PLANS[planId];
+      if (plan) {
+        const now = new Date();
+        const endIso = new Date(
+          now.getTime() + plan.durationDays * 24 * 60 * 60 * 1000
+        ).toISOString();
+        db.prepare(
+          `UPDATE subscription_payments
+           SET razorpay_payment_id = ?, status = 'paid', period_start = ?, period_end = ?
+           WHERE business_id = ? AND razorpay_order_id = ?`
+        ).run(paymentId, now.toISOString(), endIso, businessId, orderId);
+        db.prepare(
+          `UPDATE businesses
+           SET subscription_plan = ?, subscription_status = 'active', plan = ?,
+               plan_expires_at = ?, gst_enabled = ?
+           WHERE id = ?`
+        ).run(
+          planId,
+          planId === "pro_999" ? "pro" : "starter",
+          endIso,
+          plan.gstAllowed ? 1 : 0,
+          businessId
+        );
+      }
+    }
+  }
+
+  return { received: true, event: event.event || "unknown" };
+}

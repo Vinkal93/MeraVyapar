@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { assertPermission, requireSession } from "@/lib/auth";
+import { getSubscriptionState } from "@/lib/billing-service";
 import {
   getGstOverview,
   getProductsMissingHsn,
@@ -17,6 +18,15 @@ export default async function GstTaxPage() {
     return (
       <PageContainer>
         <ErrorState message="Your role does not have permission to view GST & Tax compliance." />
+      </PageContainer>
+    );
+  }
+
+  const sub = getSubscriptionState(ctx.activeBusiness.id);
+  if (!sub.gstAllowed && sub.plan === "starter_499") {
+    return (
+      <PageContainer>
+        <ErrorState message="Upgrade to the ₹999/month Pro Plan in Settings → Subscription & Plan to unlock GST & Tax Reports, GSTR-1/3B, E-Invoice, and GST PDF Exports." />
       </PageContainer>
     );
   }

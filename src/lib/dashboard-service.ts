@@ -140,6 +140,7 @@ export interface DashboardSummaryResult {
   totalExpenses: number;
   totalStockItems: number;
   totalStockUnits: number;
+  totalStockValue: number;
   salesSparkline: number[];
   purchaseSparkline: number[];
   profitSparkline: number[];
@@ -158,7 +159,7 @@ function queryPeriodTotals(businessId: string, start: string, end: string) {
     .prepare(
       `SELECT
          COALESCE(SUM(total_amount - return_amount), 0) as net_sales,
-         COALESCE(SUM(subtotal - discount_amount - return_amount), 0) as ex_tax_sales,
+         COALESCE(SUM(total_amount - tax_amount - return_amount), 0) as ex_tax_sales,
          COUNT(*) as bill_count
        FROM sales_invoices
        WHERE business_id = ?
@@ -237,11 +238,12 @@ export function getDashboardSummary(
     .prepare(
       `SELECT
          COUNT(*) as sku_count,
-         COALESCE(SUM(stock_qty), 0) as total_units
+         COALESCE(SUM(stock_qty), 0) as total_units,
+         COALESCE(SUM(stock_qty * cost_price), 0) as total_value
        FROM products
        WHERE business_id = ? AND is_active = 1`
     )
-    .get(businessId) as { sku_count: number; total_units: number };
+    .get(businessId) as { sku_count: number; total_units: number; total_value: number };
 
   const dailySales = db
     .prepare(
@@ -323,6 +325,7 @@ export function getDashboardSummary(
     totalExpenses: current.totalExpenses,
     totalStockItems: stockRow.sku_count,
     totalStockUnits: stockRow.total_units,
+    totalStockValue: Math.round(stockRow.total_value),
     salesSparkline,
     purchaseSparkline,
     profitSparkline: salesSparkline.map((v) => Math.round(v * 0.3)),

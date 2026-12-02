@@ -357,9 +357,30 @@ export function SubscriptionPanel({
             Connected to Mera Vyapar workspace entitlements.
           </p>
         </div>
-        <CustomBadge tone={subscription.plan === "pro" ? "purple" : "blue"}>
+        <CustomBadge tone={subscription.plan === "pro" || subscription.plan === "pro_999" ? "purple" : "blue"}>
           {subscription.plan.toUpperCase()} PLAN ({subscription.status})
         </CustomBadge>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EAECF0] bg-[#F7F8FA] p-4">
+        <div>
+          <p className="text-[13px] font-semibold text-[#172033]">
+            Upgrade or Switch Plan (Razorpay)
+          </p>
+          <p className="text-[12px] text-[#667085]">
+            Choose Starter (₹499/mo Without GST) or Pro (₹999/mo With GST & All Reports).
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <CustomButton
+            size="sm"
+            onClick={() => {
+              window.dispatchEvent(new CustomEvent("mv:open-plans"));
+            }}
+          >
+            Upgrade / Switch Plan
+          </CustomButton>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

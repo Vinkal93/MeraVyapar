@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { postPaymentReceiptVoucher } from "./accounting-integration";
 import { recordAuditEvent } from "./audit-service";
 import { getDb } from "./db";
 import { roundMoney } from "./sales-calc";
@@ -754,6 +755,20 @@ export function recordCustomerPayment(
       `INSERT INTO activities (id, business_id, type, title, entity_name, amount)
        VALUES (?, ?, 'customer', 'Customer Payment', ?, ?)`
     ).run(`act_${crypto.randomUUID()}`, businessId, cust.name, totalAmount);
+
+    postPaymentReceiptVoucher(db, {
+      businessId,
+      kind: "receipt",
+      sourceType: "customer_payment",
+      sourceId: paymentId,
+      referenceNo: input.referenceNo?.trim() || paymentId.slice(0, 12),
+      amount: totalAmount,
+      date: paymentDate,
+      paymentMethod: input.paymentMethod,
+      userId,
+      userName,
+      narration: `Customer receipt from ${cust.name}`,
+    });
 
     db.exec("COMMIT");
   } catch (err) {

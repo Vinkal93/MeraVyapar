@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { PurchaseClient } from "@/components/purchase/purchase-client";
 import { assertPermission, requireSession } from "@/lib/auth";
+import { listCashBankAccounts } from "@/lib/accounting-service";
 import { getDb } from "@/lib/db";
 import { getPurchaseBills, getPurchaseSummary } from "@/lib/purchase-service";
 import { searchSaleProducts } from "@/lib/sales-service";
@@ -50,6 +51,12 @@ export default async function PurchasePage() {
         products,
         categories,
         suppliers,
+        cashBankAccounts: listCashBankAccounts(bizId).map((a) => ({
+          id: String(a.id),
+          account_name: String(a.account_name),
+          account_kind: String(a.account_kind) as "cash" | "bank",
+          current_balance: Number(a.current_balance || 0),
+        })),
       }}
     />
   );

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { postInventoryAssetDelta } from "./accounting-integration";
 import { recordAuditEvent } from "./audit-service";
 import { getDb } from "./db";
 import {
@@ -697,6 +698,19 @@ export function createProduct(
         reason: "Opening stock on product creation",
         idempotencyKey: `opening:${id}`,
       });
+      if (costPrice > 0) {
+        postInventoryAssetDelta(db, {
+          businessId,
+          sourceType: "opening_stock",
+          sourceId: id,
+          referenceNo: sku,
+          qtyDelta: openingStock,
+          costPrice,
+          userId,
+          userName,
+          narration: `Opening stock for ${name} (${openingStock} ${unit})`,
+        });
+      }
     } else {
       syncProductStockAlert(
         db,
@@ -902,10 +916,10 @@ export function adjustProductStock(
   const db = getDb();
   const prod = db
     .prepare(
-      "SELECT id, name, stock_qty FROM products WHERE id = ? AND business_id = ? AND is_active = 1"
+      "SELECT id, name, sku, cost_price, stock_qty FROM products WHERE id = ? AND business_id = ? AND is_active = 1"
     )
     .get(params.productId, businessId) as
-    | { id: string; name: string; stock_qty: number }
+    | { id: string; name: string; sku: string; cost_price: number; stock_qty: number }
     | undefined;
 
   if (!prod) throw new Error("Product not found.");
@@ -947,6 +961,21 @@ export function adjustProductStock(
       reason: params.reason.trim() || "Manual stock adjustment",
       notes: params.notes?.trim() || undefined,
     });
+
+    const signedDelta = res.resultingQty - res.previousQty;
+    if (signedDelta !== 0 && prod.cost_price > 0) {
+      postInventoryAssetDelta(db, {
+        businessId,
+        sourceType: "stock_adjustment",
+        sourceId: `adj_${prod.id}_${Date.now()}`,
+        referenceNo: prod.sku,
+        qtyDelta: signedDelta,
+        costPrice: prod.cost_price,
+        userId,
+        userName,
+        narration: `Stock adjustment for ${prod.name} (${res.previousQty} → ${res.resultingQty})`,
+      });
+    }
 
     db.prepare(
       `INSERT INTO activities (id, business_id, type, title, entity_name)

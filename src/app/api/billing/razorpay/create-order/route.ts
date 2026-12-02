@@ -1,0 +1,43 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getSessionContext } from "@/lib/auth";
+import {
+  createRazorpayOrder,
+  RazorpayConfigError,
+  type PaidPlanId,
+} from "@/lib/billing-service";
+
+export async function POST(req: NextRequest) {
+  const ctx = await getSessionContext();
+  if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  try {
+    const body = (await req.json()) as { planId?: PaidPlanId };
+    const planId = body.planId;
+    if (planId !== "starter_499" && planId !== "pro_999") {
+      return NextResponse.json(
+        { error: "Invalid plan selected. Choose starter_499 or pro_999." },
+        { status: 400 }
+      );
+    }
+
+    const order = await createRazorpayOrder(
+      ctx.activeBusiness.id,
+      ctx.user.id,
+      planId
+    );
+    return NextResponse.json({ success: true, ...order });
+  } catch (err) {
+    if (err instanceof RazorpayConfigError) {
+      return NextResponse.json({ error: err.message }, { status: 503 });
+    }
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "Failed to create Razorpay order.",
+      },
+      { status: 400 }
+    );
+  }
+}

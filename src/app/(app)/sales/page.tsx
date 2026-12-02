@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { SalesClient } from "@/components/sales/sales-client";
 import { assertPermission, requireSession } from "@/lib/auth";
+import { listCashBankAccounts } from "@/lib/accounting-service";
 import { getDb } from "@/lib/db";
 import {
   getSalesSummary,
@@ -75,6 +76,12 @@ export default async function SalesPage() {
         products,
         categories,
         customers,
+        cashBankAccounts: listCashBankAccounts(bizId).map((a) => ({
+          id: String(a.id),
+          account_name: String(a.account_name),
+          account_kind: String(a.account_kind) as "cash" | "bank",
+          current_balance: Number(a.current_balance || 0),
+        })),
         settings: {
           enabledPaymentMethods,
           roundOffEnabled: Boolean(bizRow?.round_off_enabled ?? 1),

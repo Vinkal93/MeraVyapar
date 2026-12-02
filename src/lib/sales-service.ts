@@ -1,4 +1,10 @@
 import crypto from "node:crypto";
+import {
+  postPaymentReceiptVoucher,
+  postReturnAccounting,
+  postSaleAccounting,
+  reverseLinkedVouchers,
+} from "./accounting-integration";
 import { recordAuditEvent } from "./audit-service";
 import { getDb } from "./db";
 import {
@@ -174,6 +180,7 @@ export interface CreateSaleInput {
   shippingCharges?: number;
   isInterstate?: boolean;
   paymentMethod?: PaymentMethod;
+  paymentAccountId?: string | null;
   amountReceived?: number;
   paymentReference?: string;
   invoiceDate?: string;
@@ -551,6 +558,27 @@ export function createSalesInvoice(
       );
     }
 
+    if (!isDraft) {
+      const totalCogs = roundMoney(
+        resolvedLines.reduce((sum, l) => sum + l.quantity * l.costPrice, 0)
+      );
+      postSaleAccounting(db, {
+        businessId,
+        invoiceId,
+        invoiceNo,
+        invoiceDate,
+        totalAmount: calc.totalAmount,
+        taxAmount: calc.taxTotal,
+        paidAmount: appliedPayment,
+        balanceDue,
+        totalCogs,
+        paymentMethod: input.paymentMethod ?? "cash",
+        paymentAccountId: input.paymentAccountId,
+        userId,
+        userName,
+      });
+    }
+
     if (!isDraft && customerId) {
       let running = roundMoney(custBalanceBefore + calc.totalAmount);
       db.prepare(
@@ -679,13 +707,14 @@ export function recordInvoicePayment(
 
   db.exec("BEGIN");
   try {
+    const invPayId = `pay_${crypto.randomUUID()}`;
     db.prepare(
       `INSERT INTO invoice_payments (
          id, business_id, invoice_id, amount, payment_method, reference_no,
          account_name, status, recorded_by, recorded_by_name
        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'confirmed', ?, ?)`
     ).run(
-      `pay_${crypto.randomUUID()}`,
+      invPayId,
       businessId,
       invoiceId,
       amount,
@@ -695,6 +724,19 @@ export function recordInvoicePayment(
       userId,
       userName
     );
+
+    postPaymentReceiptVoucher(db, {
+      businessId,
+      kind: "receipt",
+      sourceType: "invoice_payment",
+      sourceId: invPayId,
+      referenceNo: inv.invoice_no,
+      amount,
+      paymentMethod: params.paymentMethod,
+      userId,
+      userName,
+      narration: `Invoice payment on ${inv.invoice_no}`,
+    });
 
     db.prepare(
       "UPDATE sales_invoices SET paid_amount = ?, balance_due = ?, payment_status = ? WHERE id = ? AND business_id = ?"
@@ -774,6 +816,15 @@ export function cancelSalesInvoice(
   db.exec("BEGIN");
   try {
     reverseTransactionMovements(db, businessId, invoiceId, userId, userName, reason);
+
+    reverseLinkedVouchers(db, {
+      businessId,
+      sourceTypes: ["sales_invoice", "sales_invoice_cogs"],
+      sourceId: invoiceId,
+      reason,
+      userId,
+      userName,
+    });
 
     if (inv.customer_id && inv.balance_due > 0) {
       const cRow = db
@@ -973,6 +1024,18 @@ export function processSalesReturn(
       `${inv.invoice_no} • ${item.product_name}`,
       refundAmount
     );
+
+    postReturnAccounting(db, {
+      businessId,
+      kind: "sales_return",
+      returnId: `sret_acc_${invoiceId}_${item.id}_${Date.now()}`,
+      returnNo: inv.invoice_no,
+      returnDate: new Date().toISOString().slice(0, 10),
+      totalReturn: refundAmount,
+      taxReturn: roundMoney(refundAmount - (refundAmount / (1 + (item.gst_rate || 0) / 100))),
+      userId,
+      userName,
+    });
 
     db.exec("COMMIT");
   } catch (err) {

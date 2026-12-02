@@ -162,7 +162,7 @@ export async function POST(req: Request) {
         isNewUser,
         redirectTo: isNewUser && !body.businessName?.trim() ? "/onboarding" : "/dashboard",
       },
-      { headers: { "X-Request-Id": requestId } }
+      { headers: { "X-Request-Id": requestId, "Cache-Control": "no-store, private" } }
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Authentication failed";

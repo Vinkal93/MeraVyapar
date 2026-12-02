@@ -237,15 +237,16 @@ export function DashboardClient({
           <StatCard
             title="Total Stock Items"
             value={String(data.topMetrics.totalStockItems)}
-            subtext={`${data.topMetrics.totalStockUnits.toLocaleString("en-IN")} units`}
+            subtext={`${data.topMetrics.totalStockUnits.toLocaleString("en-IN")} units • ₹${Math.round(data.topMetrics.totalStockValue ?? 0).toLocaleString("en-IN")} value`}
             tone="orange"
             icon={<Package className="h-5 w-5" aria-hidden="true" />}
             sparkline={data.topMetrics.stockSparkline}
             details={{
-              source: "Active SKUs in Inventory master",
+              source: "Active SKUs in Inventory master (SUM(stock_qty × cost_price))",
               rows: [
                 { label: "Active SKUs", value: String(data.topMetrics.totalStockItems) },
                 { label: "Total Units in Stock", value: data.topMetrics.totalStockUnits.toLocaleString("en-IN") },
+                { label: "Total Stock Valuation", value: `₹${Math.round(data.topMetrics.totalStockValue ?? 0).toLocaleString("en-IN")}` },
                 ...(data.topMetrics.breakdowns?.stock || []),
               ],
             }}

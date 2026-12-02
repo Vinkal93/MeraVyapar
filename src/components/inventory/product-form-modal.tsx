@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { CustomDropdown } from "@/components/ui/custom-dropdown";
+import { useEffect, useState } from "react";
+import { CustomDropdown, type DropdownOption } from "@/components/ui/custom-dropdown";
 import { CustomModal, useToast } from "@/components/ui/custom-modal";
 import { CustomButton } from "@/components/ui/primitives";
 import type { ProductRecord } from "@/lib/inventory-service";
@@ -113,6 +113,93 @@ export function ProductFormModal({
   const [status, setStatus] = useState(
     isPrefilled && product ? product.status || "active" : "active"
   );
+
+  const [groupOptions, setGroupOptions] = useState<DropdownOption[]>([
+    { value: "General", label: "General" },
+  ]);
+  const [unitOptions, setUnitOptions] = useState<DropdownOption[]>([...UNIT_OPTIONS]);
+  const [masterPopup, setMasterPopup] = useState<"group" | "unit" | null>(null);
+  const [newMasterName, setNewMasterName] = useState("");
+  const [newUnitSymbol, setNewUnitSymbol] = useState("");
+  const [savingMaster, setSavingMaster] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    fetch("/api/inventory/masters")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (!json) return;
+        const groups = (json.groups || []) as Array<{ name: string }>;
+        if (groups.length > 0) {
+          const mapped = groups.map((g) => ({ value: g.name, label: g.name }));
+          if (!mapped.some((g) => g.value === "General")) {
+            mapped.unshift({ value: "General", label: "General" });
+          }
+          setGroupOptions(mapped);
+        }
+        const units = (json.units || []) as Array<{ symbol: string; name: string }>;
+        if (units.length > 0) {
+          const merged: DropdownOption[] = [...UNIT_OPTIONS];
+          for (const u of units) {
+            if (!merged.some((m) => m.value === u.symbol)) {
+              merged.splice(merged.length - 1, 0, {
+                value: u.symbol,
+                label: `${u.name} (${u.symbol})`,
+              });
+            }
+          }
+          setUnitOptions(merged);
+        }
+      })
+      .catch(() => {});
+  }, [open]);
+
+  async function handleCreateMaster(e: React.FormEvent) {
+    e.preventDefault();
+    if (!masterPopup || !newMasterName.trim()) return;
+    setSavingMaster(true);
+    try {
+      const payload =
+        masterPopup === "group"
+          ? { kind: "group", name: newMasterName.trim() }
+          : {
+              kind: "unit",
+              name: newMasterName.trim(),
+              symbol: (newUnitSymbol.trim() || newMasterName.trim()).toLowerCase(),
+            };
+      const res = await fetch("/api/inventory/masters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        showToast(json.error || "Failed to create.", "error");
+        return;
+      }
+      if (masterPopup === "group") {
+        const gName = newMasterName.trim();
+        setGroupOptions((prev) =>
+          prev.some((o) => o.value === gName) ? prev : [...prev, { value: gName, label: gName }]
+        );
+        setCategory(gName);
+        showToast(`Stock Group "${gName}" created`, "success");
+      } else {
+        const sym = (newUnitSymbol.trim() || newMasterName.trim()).toLowerCase();
+        const lbl = `${newMasterName.trim()} (${sym})`;
+        setUnitOptions((prev) =>
+          prev.some((o) => o.value === sym) ? prev : [{ value: sym, label: lbl }, ...prev]
+        );
+        setUnit(sym);
+        showToast(`Unit "${lbl}" created`, "success");
+      }
+      setNewMasterName("");
+      setNewUnitSymbol("");
+      setMasterPopup(null);
+    } finally {
+      setSavingMaster(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -237,13 +324,19 @@ export function ProductFormModal({
 
           <div>
             <label className="block text-[12px] font-semibold text-[#172033] mb-1">
-              Category
+              Category / Stock Group
             </label>
-            <input
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              placeholder="e.g. Stationery, Grocery, Electronics"
-              className="h-10 w-full rounded-xl border border-[#EAECF0] px-3 text-[13px]"
+            <CustomDropdown
+              align="left"
+              value={category || "General"}
+              onChange={setCategory}
+              options={
+                groupOptions.some((g) => g.value === (category || "General"))
+                  ? groupOptions
+                  : [...groupOptions, { value: category, label: category }]
+              }
+              onCreateNew={() => setMasterPopup("group")}
+              createLabel="+ Create New Stock Group"
             />
           </div>
 
@@ -301,11 +394,11 @@ export function ProductFormModal({
             </label>
             <CustomDropdown
               align="left"
-              value={unit as (typeof UNIT_OPTIONS)[number]["value"]}
+              value={unit}
               onChange={setUnit}
-              options={UNIT_OPTIONS}
-              onCreateNew={() => setUnit("custom")}
-              createLabel="+ Create Custom Unit"
+              options={unitOptions}
+              onCreateNew={() => setMasterPopup("unit")}
+              createLabel="+ Create New Unit"
             />
             {unit === "custom" && (
               <input
@@ -397,6 +490,12 @@ export function ProductFormModal({
                 onChange={(e) => setOpeningStock(e.target.value)}
                 className="h-10 w-full rounded-xl border border-[#EAECF0] px-3 text-[13px]"
               />
+              {Number(openingStock || 0) > 0 && Number(costPrice || 0) > 0 && (
+                <p className="mt-1 text-[11px] font-medium text-[#10B981]">
+                  Total Opening Stock Cost: ₹
+                  {Math.round(Number(openingStock) * Number(costPrice)).toLocaleString("en-IN")} (added to Inventory Asset)
+                </p>
+              )}
             </div>
           )}
 
@@ -449,6 +548,49 @@ export function ProductFormModal({
           </CustomButton>
         </div>
       </form>
+
+      <CustomModal
+        open={Boolean(masterPopup)}
+        onClose={() => setMasterPopup(null)}
+        title={masterPopup === "group" ? "Create Stock Group" : "Create Unit of Measurement"}
+      >
+        <form onSubmit={handleCreateMaster} className="space-y-3">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#172033]">
+              {masterPopup === "group" ? "Stock Group Name *" : "Unit Name * (e.g. Carton)"}
+            </label>
+            <input
+              required
+              autoFocus
+              value={newMasterName}
+              onChange={(e) => setNewMasterName(e.target.value)}
+              placeholder={masterPopup === "group" ? "e.g. Electronics" : "e.g. Carton"}
+              className="h-10 w-full rounded-xl border border-[#EAECF0] px-3 text-sm"
+            />
+          </div>
+          {masterPopup === "unit" && (
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#172033]">
+                Short Symbol (e.g. ctn)
+              </label>
+              <input
+                value={newUnitSymbol}
+                onChange={(e) => setNewUnitSymbol(e.target.value)}
+                placeholder="e.g. ctn"
+                className="h-10 w-full rounded-xl border border-[#EAECF0] px-3 text-sm"
+              />
+            </div>
+          )}
+          <div className="flex justify-end gap-2 pt-2">
+            <CustomButton type="button" variant="secondary" onClick={() => setMasterPopup(null)}>
+              Cancel
+            </CustomButton>
+            <CustomButton type="submit" disabled={savingMaster}>
+              {savingMaster ? "Saving..." : "Create & Select"}
+            </CustomButton>
+          </div>
+        </form>
+      </CustomModal>
     </CustomModal>
   );
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertPermission, getSessionContext } from "@/lib/auth";
 import {
   deleteTransactionEverywhere,
+  getTransactionDetails,
   listAllTransactions,
   type UnifiedTransactionCategory,
 } from "@/lib/transactions-service";
@@ -14,6 +15,16 @@ export async function GET(req: NextRequest) {
   }
 
   const sp = req.nextUrl.searchParams;
+  if (sp.get("mode") === "detail") {
+    const id = sp.get("id") || "";
+    const category = sp.get("category") as UnifiedTransactionCategory;
+    if (!id || !category) {
+      return NextResponse.json({ error: "id and category are required." }, { status: 400 });
+    }
+    const detail = getTransactionDetails(ctx.activeBusiness.id, id, category);
+    return NextResponse.json({ detail });
+  }
+
   const items = listAllTransactions(ctx.activeBusiness.id, {
     type: sp.get("type") || "all",
     search: sp.get("search") || "",

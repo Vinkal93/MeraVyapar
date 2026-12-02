@@ -1,20 +1,34 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Sparkles } from "lucide-react";
 import type { SessionContext } from "@/lib/auth";
+import type { SubscriptionState } from "@/lib/billing-service";
+import { PlanSelectionModal } from "@/components/billing/plan-selection-modal";
 import { ToastProvider } from "@/components/ui/custom-modal";
 import { AppHeader } from "./app-header";
 import { AppSidebar } from "./app-sidebar";
 
 export function AppLayout({
   session,
+  subscription,
   children,
 }: {
   session: SessionContext;
+  subscription: SubscriptionState;
   children: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [planModalOpen, setPlanModalOpen] = useState(
+    subscription.needsPlanSelection
+  );
+
+  useEffect(() => {
+    const onOpenPlans = () => setPlanModalOpen(true);
+    window.addEventListener("mv:open-plans", onOpenPlans);
+    return () => window.removeEventListener("mv:open-plans", onOpenPlans);
+  }, []);
 
   return (
     <ToastProvider>
@@ -31,9 +45,35 @@ export function AppLayout({
             session={session}
             onOpenMobileMenu={() => setMobileOpen(true)}
           />
+          {subscription.status === "trialing" && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200 bg-indigo-50 px-4 py-2 text-xs text-indigo-900 dark:border-indigo-900/50 dark:bg-indigo-950/40 dark:text-indigo-200 sm:px-6">
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <Sparkles className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                Free Trial: <strong>{subscription.trialDaysRemaining}</strong>{" "}
+                day(s) remaining
+              </span>
+              <button
+                type="button"
+                onClick={() => setPlanModalOpen(true)}
+                className="rounded-lg bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 cursor-pointer"
+              >
+                Upgrade Plan
+              </button>
+            </div>
+          )}
           <main className="flex-1 min-w-0">{children}</main>
         </div>
       </div>
+
+      <PlanSelectionModal
+        open={planModalOpen}
+        onClose={() => setPlanModalOpen(false)}
+        subscription={subscription}
+        businessName={session.activeBusiness.name}
+        userEmail={session.user.email}
+        userName={session.user.name}
+        forceSelection={subscription.needsPlanSelection}
+      />
     </ToastProvider>
   );
 }

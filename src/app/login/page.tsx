@@ -39,13 +39,6 @@ export default function LoginPage() {
       </div>
 
       <main className="mx-auto my-10 w-full max-w-md rounded-3xl border border-[#E8ECF4] bg-white p-7 sm:p-9 shadow-[0_18px_45px_rgba(23,28,49,0.06)]">
-        <h1 className="text-2xl font-extrabold text-[#171C31]">
-          Welcome back
-        </h1>
-        <p className="mt-1.5 text-sm text-[#68738A]">
-          Sign in to access your {SITE_CONFIG.name} dashboard.
-        </p>
-
         <PortalAuthSelector />
       </main>
 

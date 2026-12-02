@@ -968,6 +968,30 @@ function initSchema(db: DatabaseSync) {
       rejected_qty INTEGER NOT NULL DEFAULT 0,
       in_transit_qty INTEGER NOT NULL DEFAULT 0
     );
+
+    CREATE TABLE IF NOT EXISTS subscription_payments (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      user_id TEXT,
+      plan_id TEXT NOT NULL,
+      amount_paise INTEGER NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'INR',
+      razorpay_order_id TEXT,
+      razorpay_payment_id TEXT,
+      razorpay_signature TEXT,
+      status TEXT NOT NULL DEFAULT 'created',
+      period_start TEXT,
+      period_end TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_sub_payments_biz
+      ON subscription_payments(business_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS platform_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   ensureColumns(db, "businesses", [
@@ -1004,6 +1028,13 @@ function initSchema(db: DatabaseSync) {
     { name: "updated_by", def: "TEXT" },
     { name: "updated_at", def: "TEXT" },
     { name: "account_model", def: "TEXT NOT NULL DEFAULT 'independent'" },
+    { name: "subscription_plan", def: "TEXT NOT NULL DEFAULT 'none'" },
+    { name: "subscription_status", def: "TEXT NOT NULL DEFAULT 'pending'" },
+    { name: "trial_started_at", def: "TEXT" },
+    { name: "trial_ends_at", def: "TEXT" },
+    { name: "plan_expires_at", def: "TEXT" },
+    { name: "razorpay_customer_id", def: "TEXT" },
+    { name: "razorpay_subscription_id", def: "TEXT" },
     { name: "company_code", def: "TEXT" },
     { name: "parent_company_id", def: "TEXT" },
   ]);

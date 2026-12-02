@@ -1,5 +1,11 @@
 import crypto from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import {
+  postPaymentReceiptVoucher,
+  postPurchaseAccounting,
+  postReturnAccounting,
+  reverseLinkedVouchers,
+} from "./accounting-integration";
 import { recordAuditEvent } from "./audit-service";
 import { getDb } from "./db";
 import {
@@ -245,6 +251,7 @@ export interface CreatePurchaseInput {
   shippingCharges?: number;
   isInterstate?: boolean;
   paymentMethod?: PaymentMethod;
+  paymentAccountId?: string | null;
   accountName?: string;
   amountPaid?: number;
   paymentReference?: string;
@@ -572,6 +579,21 @@ export function createPurchase(
           notes: `Paid via ${method}`,
         });
       }
+
+      postPurchaseAccounting(db, {
+        businessId,
+        purchaseId,
+        billNo,
+        billDate,
+        totalAmount: calc.totalAmount,
+        taxAmount: calc.taxTotal,
+        amountPaid,
+        balanceDue,
+        paymentMethod: input.paymentMethod ?? "cash",
+        paymentAccountId: input.paymentAccountId,
+        userId,
+        userName,
+      });
     }
 
     db.prepare(
@@ -662,6 +684,15 @@ export function deleteOrReversePurchase(
       `Purchase ${pur.bill_no} cancelled`
     );
 
+    reverseLinkedVouchers(db, {
+      businessId,
+      sourceTypes: ["purchase_invoice"],
+      sourceId: purchaseId,
+      reason: `Purchase ${pur.bill_no} cancelled`,
+      userId,
+      userName,
+    });
+
     if (pur.supplier_id && pur.balance_due > 0) {
       recordSupplierLedger(db, {
         businessId,
@@ -741,13 +772,14 @@ export function recordPurchasePayment(
 
   db.exec("BEGIN");
   try {
+    const ppayId = `ppay_${crypto.randomUUID()}`;
     db.prepare(
       `INSERT INTO purchase_payments (
          id, business_id, purchase_id, amount, payment_method, reference_no,
          account_name, status, recorded_by, recorded_by_name
        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'confirmed', ?, ?)`
     ).run(
-      `ppay_${crypto.randomUUID()}`,
+      ppayId,
       businessId,
       purchaseId,
       amount,
@@ -758,6 +790,19 @@ export function recordPurchasePayment(
       userId,
       userName
     );
+
+    postPaymentReceiptVoucher(db, {
+      businessId,
+      kind: "payment",
+      sourceType: "purchase_payment",
+      sourceId: ppayId,
+      referenceNo: pur.bill_no,
+      amount,
+      paymentMethod: params.paymentMethod,
+      userId,
+      userName,
+      narration: `Purchase payment on ${pur.bill_no}`,
+    });
 
     db.prepare(
       "UPDATE purchase_invoices SET paid_amount = ?, balance_due = ?, payment_status = ?, updated_at = datetime('now') WHERE id = ? AND business_id = ?"
@@ -908,6 +953,18 @@ export function processPurchaseReturn(
       `${pur.bill_no} • ${item.product_name}`,
       refundAmount
     );
+
+    postReturnAccounting(db, {
+      businessId,
+      kind: "purchase_return",
+      returnId: `pret_acc_${purchaseId}_${item.id}_${Date.now()}`,
+      returnNo: pur.bill_no,
+      returnDate: new Date().toISOString().slice(0, 10),
+      totalReturn: refundAmount,
+      taxReturn: roundMoney(refundAmount - refundAmount / (1 + (item.gst_rate || 0) / 100)),
+      userId,
+      userName,
+    });
 
     db.exec("COMMIT");
   } catch (err) {

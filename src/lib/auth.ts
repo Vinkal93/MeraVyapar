@@ -19,6 +19,10 @@ export interface BusinessSummaryInfo {
   plan: string;
   currency: string;
   allow_negative_stock: number;
+  subscription_plan: string;
+  subscription_status: string;
+  trial_ends_at: string | null;
+  plan_expires_at: string | null;
   role: BusinessRole;
 }
 
@@ -124,6 +128,10 @@ export async function getSessionContext(): Promise<SessionContext | null> {
       `SELECT b.id, b.name, b.gstin, b.plan,
               COALESCE(b.currency, 'INR') as currency,
               COALESCE(b.allow_negative_stock, 0) as allow_negative_stock,
+              COALESCE(b.subscription_plan, 'none') as subscription_plan,
+              COALESCE(b.subscription_status, 'pending') as subscription_status,
+              b.trial_ends_at,
+              b.plan_expires_at,
               m.role
        FROM business_members m
        JOIN businesses b ON b.id = m.business_id
@@ -137,6 +145,10 @@ export async function getSessionContext(): Promise<SessionContext | null> {
     plan: string;
     currency: string;
     allow_negative_stock: number;
+    subscription_plan: string;
+    subscription_status: string;
+    trial_ends_at: string | null;
+    plan_expires_at: string | null;
     role: BusinessRole;
   }>;
 

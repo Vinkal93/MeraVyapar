@@ -1,10 +1,16 @@
 import { Suspense, type ReactNode } from "react";
 import { AppLayout } from "@/components/app/app-layout";
 import { requireSession } from "@/lib/auth";
+import { getSubscriptionState } from "@/lib/billing-service";
 
 async function AuthenticatedShell({ children }: { children: ReactNode }) {
   const session = await requireSession();
-  return <AppLayout session={session}>{children}</AppLayout>;
+  const subscription = getSubscriptionState(session.activeBusiness.id);
+  return (
+    <AppLayout session={session} subscription={subscription}>
+      {children}
+    </AppLayout>
+  );
 }
 
 export default function AuthenticatedAppLayout({

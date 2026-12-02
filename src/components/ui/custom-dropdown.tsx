@@ -32,6 +32,7 @@ export function CustomDropdown<T extends string = string>({
   createLabel = "+ Create New",
 }: CustomDropdownProps<T>) {
   const [open, setOpen] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState<number>(0);
   const [coords, setCoords] = useState<{
     top: number;
     left?: number;
@@ -43,6 +44,45 @@ export function CustomDropdown<T extends string = string>({
   const prefersReducedMotion = useReducedMotion();
 
   const selected = options.find((o) => o.value === value) ?? options[0];
+
+  function handleTriggerKeyDown(e: React.KeyboardEvent<HTMLButtonElement>) {
+    if (options.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (!open) {
+        const curIdx = Math.max(
+          0,
+          options.findIndex((o) => o.value === value)
+        );
+        setHighlightedIndex(curIdx);
+        setOpen(true);
+      } else {
+        setHighlightedIndex((prev) => (prev + 1) % options.length);
+      }
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) {
+        const curIdx = Math.max(
+          0,
+          options.findIndex((o) => o.value === value)
+        );
+        setHighlightedIndex(curIdx);
+        setOpen(true);
+      } else {
+        setHighlightedIndex((prev) => (prev - 1 + options.length) % options.length);
+      }
+    } else if (e.key === "Enter" && open) {
+      e.preventDefault();
+      const chosen = options[highlightedIndex];
+      if (chosen) {
+        onChange(chosen.value);
+        setOpen(false);
+      }
+    } else if (e.key === "Escape" && open) {
+      e.preventDefault();
+      setOpen(false);
+    }
+  }
 
   const updatePosition = useCallback(() => {
     const btn = triggerRef.current;
@@ -106,7 +146,15 @@ export function CustomDropdown<T extends string = string>({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={ariaLabel}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => {
+          const curIdx = Math.max(
+            0,
+            options.findIndex((o) => o.value === value)
+          );
+          setHighlightedIndex(curIdx);
+          setOpen((prev) => !prev);
+        }}
+        onKeyDown={handleTriggerKeyDown}
         className="inline-flex h-9 items-center justify-between gap-2 rounded-xl border border-[#EAECF0] bg-white px-3 text-[12px] font-semibold text-[#172033] shadow-2xs transition-colors hover:bg-[#F7F8FA] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 cursor-pointer"
       >
         <span>{selected?.label}</span>
@@ -149,14 +197,16 @@ export function CustomDropdown<T extends string = string>({
                 }}
                 className="max-h-64 min-w-[180px] overflow-y-auto rounded-xl border border-[#EAECF0] bg-white p-1.5 shadow-[0_16px_40px_rgba(23,32,51,0.18)] dark:border-slate-700 dark:bg-slate-900"
               >
-                {options.map((opt) => {
+                {options.map((opt, idx) => {
                   const isSelected = opt.value === value;
+                  const isHighlighted = idx === highlightedIndex;
                   return (
                     <li key={opt.value}>
                       <button
                         type="button"
                         role="option"
                         aria-selected={isSelected}
+                        onMouseEnter={() => setHighlightedIndex(idx)}
                         onClick={() => {
                           onChange(opt.value);
                           setOpen(false);
@@ -164,6 +214,8 @@ export function CustomDropdown<T extends string = string>({
                         className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors cursor-pointer ${
                           isSelected
                             ? "bg-[#EFF6FF] font-semibold text-[#3478F6] dark:bg-indigo-950/60 dark:text-indigo-300"
+                            : isHighlighted
+                            ? "bg-[#F7F8FA] font-medium text-[#172033] dark:bg-slate-800 dark:text-white"
                             : "font-medium text-[#172033] hover:bg-[#F7F8FA] dark:text-slate-200 dark:hover:bg-slate-800"
                         }`}
                       >

@@ -1,0 +1,25 @@
+import { NextResponse } from "next/server";
+import { getSessionContext } from "@/lib/auth";
+import { activateFreeTrial } from "@/lib/billing-service";
+
+export async function POST() {
+  const ctx = await getSessionContext();
+  if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  try {
+    const subscription = activateFreeTrial(
+      ctx.activeBusiness.id,
+      ctx.user.id,
+      ctx.user.name
+    );
+    return NextResponse.json({ success: true, subscription });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error ? err.message : "Unable to activate free trial.",
+      },
+      { status: 400 }
+    );
+  }
+}

@@ -74,6 +74,12 @@ export interface SalesInitialPayload {
   products: SaleProductOption[];
   categories: Array<{ name: string; count: number }>;
   customers: CustomerOption[];
+  cashBankAccounts?: Array<{
+    id: string;
+    account_name: string;
+    account_kind: "cash" | "bank";
+    current_balance: number;
+  }>;
   settings: {
     enabledPaymentMethods: string[];
     roundOffEnabled: boolean;
@@ -139,6 +145,7 @@ export function SalesClient({
   const [walkinPhone, setWalkinPhone] = useState("");
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
+  const [paymentAccountId, setPaymentAccountId] = useState<string>("");
   const [amountReceivedInput, setAmountReceivedInput] = useState<string>("");
   const [paymentRef, setPaymentRef] = useState("");
   const [discountType, setDiscountType] = useState<"fixed" | "percent">("percent");
@@ -323,6 +330,7 @@ export function SalesClient({
           shippingCharges: Number(shippingCharges || 0),
           isInterstate,
           paymentMethod,
+          paymentAccountId: paymentAccountId || undefined,
           amountReceived: receivedNum,
           paymentReference: paymentRef.trim() || undefined,
           idempotencyKey: idempotencyRef.current,
@@ -1037,6 +1045,28 @@ export function SalesClient({
                     placeholder="Manual ref ID"
                     className="h-9 w-full rounded-xl border border-[#EAECF0] px-3 text-[12px]"
                   />
+                </div>
+              )}
+              {(data.cashBankAccounts?.length ?? 0) > 0 && receivedNum > 0 && (
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-[#667085] mb-1">
+                    Deposit To Cash / Bank Account
+                  </label>
+                  <select
+                    value={paymentAccountId}
+                    onChange={(e) => setPaymentAccountId(e.target.value)}
+                    className="h-9 w-full rounded-xl border border-[#EAECF0] bg-white px-3 text-[12px] font-medium text-[#172033]"
+                  >
+                    <option value="">
+                      Auto ({paymentMethod === "cash" ? "Default Cash Account" : "Primary Bank / Cash"})
+                    </option>
+                    {data.cashBankAccounts?.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.account_name} ({acc.account_kind.toUpperCase()} • ₹
+                        {Math.round(acc.current_balance).toLocaleString("en-IN")})
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
             </div>
