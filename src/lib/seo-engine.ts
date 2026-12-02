@@ -142,6 +142,16 @@ export function ensureSeoCatalogSeeded(): void {
       schema: "WebPage",
       h1: "Terms of Service",
     },
+    {
+      slug: "/download",
+      title: "Download Mera Vyapar App (PWA) — Windows, Mac, Android & iOS",
+      description:
+        "Install Mera Vyapar as a Desktop or Mobile PWA app for Windows, macOS, Android, and iPhone/iPad. Fast billing, GST & inventory anywhere.",
+      focus: "Mera Vyapar App Download",
+      secondary: "Mera Vyapar PWA, Desktop Billing App, Mobile Billing App",
+      schema: "SoftwareApplication",
+      h1: "Install Mera Vyapar on Windows, Mac, Android & iOS",
+    },
   ];
 
   for (const p of corePages) {

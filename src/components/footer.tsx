@@ -51,6 +51,11 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/download" className="hover:text-[#3978F6] transition-colors font-medium text-[#3978F6]">
+                  Download App (PWA)
+                </Link>
+              </li>
+              <li>
                 <Link href={SITE_CONFIG.routes.features} className="hover:text-[#3978F6] transition-colors">
                   All Features
                 </Link>
