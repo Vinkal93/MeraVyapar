@@ -2,32 +2,51 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { createSession, hashPassword, setSessionCookie } from "@/lib/auth";
 import { initializeBusinessAccounting } from "@/lib/accounting-engine";
+import { recordAuditEvent } from "@/lib/audit-service";
 import { getDb } from "@/lib/db";
 import { verifyFirebaseIdToken } from "@/lib/firebase-admin";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(req: Request) {
+  const requestId = `req_${crypto.randomUUID().slice(0, 8)}`;
+  const ip = getClientIp(req);
+  const rl = checkRateLimit(`fb_auth:${ip}`, 25, 5 * 60 * 1000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many authentication attempts. Please wait a few minutes." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec), "X-Request-Id": requestId } }
+    );
+  }
+
   try {
     const body = (await req.json()) as {
       idToken?: string;
       name?: string;
+      phone?: string;
       businessName?: string;
+      businessType?: string;
+      businessPhone?: string;
+      businessEmail?: string;
+      address?: string;
+      state?: string;
+      pincode?: string;
       plan?: string;
+      rememberMe?: boolean;
     };
 
     const idToken = body.idToken?.trim();
     if (!idToken) {
       return NextResponse.json(
         { error: "Firebase ID token is required." },
-        { status: 400 }
+        { status: 400, headers: { "X-Request-Id": requestId } }
       );
     }
 
-    // Cryptographically verify the Firebase ID token using Google's RS256 certificates
     const decoded = await verifyFirebaseIdToken(idToken);
     if (!decoded.email) {
       return NextResponse.json(
         { error: "Verified Firebase account does not include an email." },
-        { status: 400 }
+        { status: 400, headers: { "X-Request-Id": requestId } }
       );
     }
 
@@ -44,32 +63,41 @@ export async function POST(req: Request) {
       .get(email) as { id: string; name: string; email: string } | undefined;
 
     let businessId: string | undefined;
+    let isNewUser = false;
 
     if (!user) {
+      isNewUser = true;
       const userId = `fb_${decoded.uid}`;
       businessId = `biz_${crypto.randomUUID()}`;
       const memberId = `mem_${crypto.randomUUID()}`;
-      const bizName =
-        body.businessName?.trim() || `${displayName}'s Business`;
+      const bizName = body.businessName?.trim() || `${displayName}'s Business`;
       const plan = body.plan === "pro" ? "pro" : "free";
 
       db.exec("BEGIN");
       try {
         db.prepare(
           "INSERT INTO users (id, name, email, password_hash) VALUES (?, ?, ?, ?)"
+        ).run(userId, displayName, email, hashPassword(crypto.randomUUID()));
+
+        db.prepare(
+          `INSERT INTO businesses (
+             id, name, plan, owner_name, business_type, phone, email, address, state, pincode
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
-          userId,
+          businessId,
+          bizName,
+          plan,
           displayName,
-          email,
-          hashPassword(crypto.randomUUID())
+          body.businessType?.trim() || "retail",
+          body.businessPhone?.trim() || body.phone?.trim() || null,
+          body.businessEmail?.trim() || email,
+          body.address?.trim() || null,
+          body.state?.trim() || null,
+          body.pincode?.trim() || null
         );
 
         db.prepare(
-          "INSERT INTO businesses (id, name, plan) VALUES (?, ?, ?)"
-        ).run(businessId, bizName, plan);
-
-        db.prepare(
-          "INSERT INTO business_members (id, business_id, user_id, role) VALUES (?, ?, ?, 'owner')"
+          "INSERT INTO business_members (id, business_id, user_id, role, is_active) VALUES (?, ?, ?, 'owner', 1)"
         ).run(memberId, businessId, userId);
 
         initializeBusinessAccounting(db, businessId);
@@ -80,7 +108,7 @@ export async function POST(req: Request) {
           `not_${crypto.randomUUID()}`,
           businessId,
           "Workspace Ready",
-          `Welcome to ${bizName}. Add your first product or create a bill to get started.`
+          `Welcome to ${bizName}. Complete your business setup or create your first invoice.`
         );
         db.exec("COMMIT");
       } catch (err) {
@@ -90,39 +118,58 @@ export async function POST(req: Request) {
 
       user = { id: userId, name: displayName, email };
     } else {
-      const membership = db
+      const memberships = db
         .prepare(
-          "SELECT business_id FROM business_members WHERE user_id = ? LIMIT 1"
+          "SELECT business_id, COALESCE(is_active, 1) as is_active FROM business_members WHERE user_id = ? ORDER BY rowid ASC"
         )
-        .get(user.id) as { business_id: string } | undefined;
-      businessId = membership?.business_id;
+        .all(user.id) as Array<{ business_id: string; is_active: number }>;
+
+      const activeMembership = memberships.find((m) => m.is_active === 1);
+      if (memberships.length > 0 && !activeMembership) {
+        return NextResponse.json(
+          { error: "Your workspace access has been suspended or deactivated. Contact your business owner." },
+          { status: 403, headers: { "X-Request-Id": requestId } }
+        );
+      }
+      businessId = activeMembership?.business_id;
     }
 
     if (!businessId) {
       return NextResponse.json(
-        { error: "No business workspace linked to this account." },
-        { status: 403 }
+        { error: "No business workspace linked to this account.", redirectTo: "/onboarding" },
+        { status: 403, headers: { "X-Request-Id": requestId } }
       );
     }
 
     const sessionId = createSession(user.id, businessId);
-    await setSessionCookie(sessionId);
+    await setSessionCookie(sessionId, body.rememberMe ?? true);
 
-    return NextResponse.json({ ok: true, redirectTo: "/dashboard" });
+    recordAuditEvent(db, {
+      businessId,
+      userId: user.id,
+      userName: user.name,
+      userRole: "owner",
+      module: "security",
+      actionType: isNewUser ? "Firebase Account Registered" : "Firebase Login Successful",
+      entityType: "session",
+      entityId: sessionId,
+      description: `${user.email} authenticated via Firebase (${requestId})`,
+    });
+
+    return NextResponse.json(
+      {
+        ok: true,
+        isNewUser,
+        redirectTo: isNewUser && !body.businessName?.trim() ? "/onboarding" : "/dashboard",
+      },
+      { headers: { "X-Request-Id": requestId } }
+    );
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "";
-    if (msg.includes("Missing Firebase Admin SDK")) {
-      return NextResponse.json(
-        {
-          error:
-            "Server Firebase Admin credentials are not configured. Set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY in deployment environment variables.",
-        },
-        { status: 503 }
-      );
-    }
+    const msg = err instanceof Error ? err.message : "Authentication failed";
+    console.error(`[auth/firebase][${requestId}]`, msg);
     return NextResponse.json(
       { error: "Invalid or expired Firebase authentication token." },
-      { status: 401 }
+      { status: 401, headers: { "X-Request-Id": requestId } }
     );
   }
 }

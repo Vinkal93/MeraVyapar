@@ -62,14 +62,14 @@ export function createSession(userId: string, activeBusinessId: string): string 
   return sessionId;
 }
 
-export async function setSessionCookie(sessionId: string) {
+export async function setSessionCookie(sessionId: string, rememberMe = true) {
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, sessionId, {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
     secure: process.env.NODE_ENV === "production",
-    maxAge: SESSION_DAYS * 24 * 60 * 60,
+    ...(rememberMe ? { maxAge: 30 * 24 * 60 * 60 } : { maxAge: SESSION_DAYS * 24 * 60 * 60 }),
   });
 }
 
@@ -122,7 +122,7 @@ export async function getSessionContext(): Promise<SessionContext | null> {
               m.role
        FROM business_members m
        JOIN businesses b ON b.id = m.business_id
-       WHERE m.user_id = ?
+       WHERE m.user_id = ? AND COALESCE(m.is_active, 1) = 1
        ORDER BY b.created_at ASC`
     )
     .all(row.user_id) as Array<{

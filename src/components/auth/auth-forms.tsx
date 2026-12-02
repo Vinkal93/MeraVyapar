@@ -5,12 +5,32 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   createUserWithEmailAndPassword,
-  sendPasswordResetEmail,
+  getRedirectResult,
+  sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   updateProfile,
 } from "firebase/auth";
-import { Building2, Lock, LogIn, Mail, Sparkles, User, UserPlus } from "lucide-react";
+import {
+  Building2,
+  Eye,
+  EyeOff,
+  Lock,
+  LogIn,
+  Mail,
+  MapPin,
+  Phone,
+  Sparkles,
+  User,
+  UserPlus,
+} from "lucide-react";
+import { SITE_CONFIG } from "@/config/site";
+import {
+  firebaseAuth,
+  googleProvider,
+  initFirebaseAnalytics,
+} from "@/lib/firebase-client";
 
 function GoogleIcon() {
   return (
@@ -34,12 +54,6 @@ function GoogleIcon() {
     </svg>
   );
 }
-import { SITE_CONFIG } from "@/config/site";
-import {
-  firebaseAuth,
-  googleProvider,
-  initFirebaseAnalytics,
-} from "@/lib/firebase-client";
 
 function formatFirebaseError(err: unknown): string {
   if (typeof err === "object" && err !== null && "code" in err) {
@@ -54,7 +68,11 @@ function formatFirebaseError(err: unknown): string {
       case "auth/weak-password":
         return "Password should be at least 6 characters.";
       case "auth/popup-closed-by-user":
-        return "Sign-in popup was closed before completing.";
+        return "Google sign-in popup was closed before completing.";
+      case "auth/popup-blocked":
+        return "Popup was blocked by your browser. Redirecting to Google Sign-In...";
+      case "auth/too-many-requests":
+        return "Too many attempts. Please wait a few minutes and try again.";
       case "auth/operation-not-allowed":
         return "This sign-in method is not enabled in Firebase Console yet.";
       default:
@@ -66,7 +84,7 @@ function formatFirebaseError(err: unknown): string {
 
 async function exchangeFirebaseToken(
   idToken: string,
-  extra?: { name?: string; businessName?: string }
+  extra?: Record<string, unknown>
 ) {
   const res = await fetch("/api/auth/firebase", {
     method: "POST",
@@ -79,13 +97,11 @@ async function exchangeFirebaseToken(
     try {
       data = JSON.parse(text) as { error?: string; redirectTo?: string };
     } catch {
-      // Non-JSON response body from proxy/server
+      // Non-JSON response body
     }
   }
   if (!res.ok) {
-    throw new Error(
-      data.error ?? `Workspace login failed (HTTP ${res.status}).`
-    );
+    throw new Error(data.error ?? `Workspace login failed (HTTP ${res.status}).`);
   }
   return data.redirectTo ?? "/dashboard";
 }
@@ -94,20 +110,32 @@ export function LoginForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     initFirebaseAnalytics().catch(() => {});
-  }, []);
+    // Handle Google redirect fallback result if returning from signInWithRedirect
+    getRedirectResult(firebaseAuth)
+      .then(async (cred) => {
+        if (!cred) return;
+        const idToken = await cred.user.getIdToken();
+        const redirectTo = await exchangeFirebaseToken(idToken, { rememberMe: true });
+        router.push(redirectTo);
+        router.refresh();
+      })
+      .catch((err) => {
+        if (err) setError(formatFirebaseError(err));
+      });
+  }, [router]);
 
   async function handleFirebaseLogin(e: React.FormEvent) {
     e.preventDefault();
     if (loading) return;
     setLoading(true);
     setError(null);
-    setNotice(null);
 
     try {
       const cred = await signInWithEmailAndPassword(
@@ -116,7 +144,7 @@ export function LoginForm() {
         password
       );
       const idToken = await cred.user.getIdToken();
-      const redirectTo = await exchangeFirebaseToken(idToken);
+      const redirectTo = await exchangeFirebaseToken(idToken, { rememberMe });
       router.push(redirectTo);
       router.refresh();
     } catch (err) {
@@ -130,33 +158,25 @@ export function LoginForm() {
     if (loading) return;
     setLoading(true);
     setError(null);
-    setNotice(null);
 
     try {
       const cred = await signInWithPopup(firebaseAuth, googleProvider);
       const idToken = await cred.user.getIdToken();
-      const redirectTo = await exchangeFirebaseToken(idToken);
+      const redirectTo = await exchangeFirebaseToken(idToken, { rememberMe });
       router.push(redirectTo);
       router.refresh();
     } catch (err) {
+      const code =
+        typeof err === "object" && err !== null && "code" in err
+          ? String((err as { code: string }).code)
+          : "";
+      if (code === "auth/popup-blocked" || code === "auth/cancelled-popup-request") {
+        await signInWithRedirect(firebaseAuth, googleProvider);
+        return;
+      }
       setError(formatFirebaseError(err));
     } finally {
       setLoading(false);
-    }
-  }
-
-  async function handleForgotPassword() {
-    if (!email.trim()) {
-      setError("Enter your email address above to receive a reset link.");
-      return;
-    }
-    setError(null);
-    setNotice(null);
-    try {
-      await sendPasswordResetEmail(firebaseAuth, email.trim());
-      setNotice("Password reset email sent. Check your inbox.");
-    } catch (err) {
-      setError(formatFirebaseError(err));
     }
   }
 
@@ -164,7 +184,6 @@ export function LoginForm() {
     if (loading) return;
     setLoading(true);
     setError(null);
-    setNotice(null);
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
@@ -176,13 +195,13 @@ export function LoginForm() {
       });
       const data = (await res.json()) as { error?: string; redirectTo?: string };
       if (!res.ok) {
-        setError(data.error ?? "Demo login failed.");
+        setError(data.error ?? "Demo sign-in failed.");
         return;
       }
       router.push(data.redirectTo ?? "/dashboard");
       router.refresh();
     } catch {
-      setError("Network error. Please try again.");
+      setError("Unable to reach server.");
     } finally {
       setLoading(false);
     }
@@ -191,32 +210,31 @@ export function LoginForm() {
   return (
     <form onSubmit={handleFirebaseLogin} className="mt-6 space-y-4">
       {error && (
-        <div className="rounded-xl border border-[#FEE2E2] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#EF4444]">
+        <div
+          role="alert"
+          className="rounded-xl border border-[#FEE2E2] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#EF4444]"
+        >
           {error}
-        </div>
-      )}
-      {notice && (
-        <div className="rounded-xl border border-[#D1FAE5] bg-[#ECFDF5] px-3.5 py-2.5 text-xs font-medium text-[#10B981]">
-          {notice}
         </div>
       )}
 
       <div>
         <label
           htmlFor="login-email"
-          className="block text-xs font-semibold text-[#171C31] mb-1.5"
+          className="mb-1.5 block text-xs font-semibold text-[#171C31]"
         >
           Email Address
         </label>
         <div className="relative">
           <Mail
-            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8A94A6]"
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A94A6]"
             aria-hidden="true"
           />
           <input
             id="login-email"
             type="email"
             required
+            autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="owner@business.in"
@@ -226,36 +244,56 @@ export function LoginForm() {
       </div>
 
       <div>
-        <div className="flex items-center justify-between mb-1.5">
+        <div className="mb-1.5 flex items-center justify-between">
           <label
             htmlFor="login-password"
             className="block text-xs font-semibold text-[#171C31]"
           >
             Password
           </label>
-          <button
-            type="button"
-            onClick={handleForgotPassword}
-            className="text-[11px] font-semibold text-[#3978F6] hover:underline cursor-pointer"
+          <Link
+            href="/forgot-password"
+            className="text-[11px] font-semibold text-[#3978F6] hover:underline"
           >
             Forgot password?
-          </button>
+          </Link>
         </div>
         <div className="relative">
           <Lock
-            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8A94A6]"
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A94A6]"
             aria-hidden="true"
           />
           <input
             id="login-password"
-            type="password"
+            type={showPassword ? "text" : "password"}
             required
+            autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Enter your password"
-            className="h-11 w-full rounded-xl border border-[#DCE3F0] bg-[#FAFBFD] pl-10 pr-3.5 text-sm text-[#171C31] placeholder:text-[#8A94A6] focus:border-[#3978F6] focus:bg-white focus:outline-none"
+            className="h-11 w-full rounded-xl border border-[#DCE3F0] bg-[#FAFBFD] pl-10 pr-10 text-sm text-[#171C31] placeholder:text-[#8A94A6] focus:border-[#3978F6] focus:bg-white focus:outline-none"
           />
+          <button
+            type="button"
+            onClick={() => setShowPassword((p) => !p)}
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8A94A6] hover:text-[#171C31] cursor-pointer"
+          >
+            {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
         </div>
+      </div>
+
+      <div className="flex items-center justify-between text-xs">
+        <label className="inline-flex cursor-pointer items-center gap-2 text-[#475467]">
+          <input
+            type="checkbox"
+            checked={rememberMe}
+            onChange={(e) => setRememberMe(e.target.checked)}
+            className="h-4 w-4 rounded border-[#DCE3F0] accent-[#171C31]"
+          />
+          Remember me for 30 days
+        </label>
       </div>
 
       <button
@@ -280,10 +318,8 @@ export function LoginForm() {
       <div className="rounded-xl border border-[#EAECF0] bg-[#F7F9FF] p-3 text-center">
         <p className="text-[11px] text-[#667085]">
           Demo Store Account:{" "}
-          <span className="font-semibold text-[#172033]">
-            demo@meravyapar.in
-          </span>{" "}
-          / <span className="font-semibold text-[#172033]">Demo@1234</span>
+          <span className="font-semibold text-[#172033]">demo@meravyapar.in</span> /{" "}
+          <span className="font-semibold text-[#172033]">Demo@1234</span>
         </p>
         <button
           type="button"
@@ -296,25 +332,55 @@ export function LoginForm() {
         </button>
       </div>
 
-      <p className="pt-2 text-center text-xs text-[#68738A]">
+      <p className="pt-1 text-center text-[11px] text-[#8A94A6]">
+        By signing in, you agree to our{" "}
+        <Link href={SITE_CONFIG.routes.terms} className="underline hover:text-[#171C31]">
+          Terms
+        </Link>{" "}
+        &amp;{" "}
+        <Link href={SITE_CONFIG.routes.privacy} className="underline hover:text-[#171C31]">
+          Privacy Policy
+        </Link>
+        .
+      </p>
+
+      <p className="text-center text-xs text-[#68738A]">
         New to {SITE_CONFIG.name}?{" "}
         <Link
           href={SITE_CONFIG.routes.signup}
           className="font-semibold text-[#3978F6] hover:underline"
         >
-          Start Free Trial
+          Create Business Account
         </Link>
       </p>
     </form>
   );
 }
 
+const BUSINESS_TYPES = [
+  "Retail",
+  "Wholesale",
+  "Distributor",
+  "Manufacturer",
+  "Service Business",
+  "Other",
+];
+
 export function SignupForm() {
   const router = useRouter();
   const [name, setName] = useState("");
-  const [businessName, setBusinessName] = useState("");
+  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
+  const [businessName, setBusinessName] = useState("");
+  const [businessType, setBusinessType] = useState("Retail");
+  const [stateName, setStateName] = useState("");
+  const [pincode, setPincode] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(true);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -322,9 +388,22 @@ export function SignupForm() {
     initFirebaseAnalytics().catch(() => {});
   }, []);
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
     if (loading) return;
+    if (!acceptedTerms) {
+      setError("Please accept the Terms of Service and Privacy Policy.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+    if (pincode && !/^\d{6}$/.test(pincode.trim())) {
+      setError("PIN code must be 6 digits.");
+      return;
+    }
+
     setLoading(true);
     setError(null);
 
@@ -334,13 +413,21 @@ export function SignupForm() {
         email.trim(),
         password
       );
-      await updateProfile(cred.user, { displayName: name.trim() });
+      if (name.trim()) {
+        await updateProfile(cred.user, { displayName: name.trim() });
+      }
+      sendEmailVerification(cred.user).catch(() => {});
+
       const idToken = await cred.user.getIdToken();
-      const redirectTo = await exchangeFirebaseToken(idToken, {
+      await exchangeFirebaseToken(idToken, {
         name: name.trim(),
+        phone: phone.trim(),
         businessName: businessName.trim(),
+        businessType: businessType.toLowerCase().replace(/\s+/g, "_"),
+        state: stateName.trim(),
+        pincode: pincode.trim(),
       });
-      router.push(redirectTo);
+      router.push("/verify-email");
       router.refresh();
     } catch (err) {
       setError(formatFirebaseError(err));
@@ -353,15 +440,25 @@ export function SignupForm() {
     if (loading) return;
     setLoading(true);
     setError(null);
+
     try {
       const cred = await signInWithPopup(firebaseAuth, googleProvider);
       const idToken = await cred.user.getIdToken();
       const redirectTo = await exchangeFirebaseToken(idToken, {
+        name: name.trim() || undefined,
         businessName: businessName.trim() || undefined,
       });
       router.push(redirectTo);
       router.refresh();
     } catch (err) {
+      const code =
+        typeof err === "object" && err !== null && "code" in err
+          ? String((err as { code: string }).code)
+          : "";
+      if (code === "auth/popup-blocked" || code === "auth/cancelled-popup-request") {
+        await signInWithRedirect(firebaseAuth, googleProvider);
+        return;
+      }
       setError(formatFirebaseError(err));
     } finally {
       setLoading(false);
@@ -369,117 +466,211 @@ export function SignupForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+    <form onSubmit={handleSignup} className="mt-6 space-y-3.5">
       {error && (
-        <div className="rounded-xl border border-[#FEE2E2] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#EF4444]">
+        <div
+          role="alert"
+          className="rounded-xl border border-[#FEE2E2] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#EF4444]"
+        >
           {error}
         </div>
       )}
 
-      <div>
-        <label
-          htmlFor="signup-name"
-          className="block text-xs font-semibold text-[#171C31] mb-1.5"
-        >
-          Your Full Name
-        </label>
-        <div className="relative">
-          <User
-            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8A94A6]"
-            aria-hidden="true"
-          />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <label htmlFor="signup-name" className="mb-1 block text-xs font-semibold text-[#171C31]">
+            Full Name
+          </label>
+          <div className="relative">
+            <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A94A6]" />
+            <input
+              id="signup-name"
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Vinkal Prajapati"
+              className="h-10 w-full rounded-xl border border-[#DCE3F0] bg-[#FAFBFD] pl-9 pr-3 text-sm focus:border-[#3978F6] focus:bg-white focus:outline-none"
+            />
+          </div>
+        </div>
+        <div>
+          <label htmlFor="signup-phone" className="mb-1 block text-xs font-semibold text-[#171C31]">
+            Mobile Number
+          </label>
+          <div className="relative">
+            <Phone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A94A6]" />
+            <input
+              id="signup-phone"
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="9876543210"
+              className="h-10 w-full rounded-xl border border-[#DCE3F0] bg-[#FAFBFD] pl-9 pr-3 text-sm focus:border-[#3978F6] focus:bg-white focus:outline-none"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <label htmlFor="signup-business" className="mb-1 block text-xs font-semibold text-[#171C31]">
+            Business Name
+          </label>
+          <div className="relative">
+            <Building2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A94A6]" />
+            <input
+              id="signup-business"
+              type="text"
+              required
+              value={businessName}
+              onChange={(e) => setBusinessName(e.target.value)}
+              placeholder="Sharma Kirana & Mart"
+              className="h-10 w-full rounded-xl border border-[#DCE3F0] bg-[#FAFBFD] pl-9 pr-3 text-sm focus:border-[#3978F6] focus:bg-white focus:outline-none"
+            />
+          </div>
+        </div>
+        <div>
+          <label htmlFor="signup-btype" className="mb-1 block text-xs font-semibold text-[#171C31]">
+            Business Type
+          </label>
+          <select
+            id="signup-btype"
+            value={businessType}
+            onChange={(e) => setBusinessType(e.target.value)}
+            className="h-10 w-full rounded-xl border border-[#DCE3F0] bg-[#FAFBFD] px-3 text-sm focus:border-[#3978F6] focus:bg-white focus:outline-none"
+          >
+            {BUSINESS_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <label htmlFor="signup-state" className="mb-1 block text-xs font-semibold text-[#171C31]">
+            State
+          </label>
+          <div className="relative">
+            <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A94A6]" />
+            <input
+              id="signup-state"
+              type="text"
+              value={stateName}
+              onChange={(e) => setStateName(e.target.value)}
+              placeholder="Maharashtra"
+              className="h-10 w-full rounded-xl border border-[#DCE3F0] bg-[#FAFBFD] pl-9 pr-3 text-sm focus:border-[#3978F6] focus:bg-white focus:outline-none"
+            />
+          </div>
+        </div>
+        <div>
+          <label htmlFor="signup-pin" className="mb-1 block text-xs font-semibold text-[#171C31]">
+            PIN Code
+          </label>
           <input
-            id="signup-name"
+            id="signup-pin"
             type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Rajesh Sharma"
-            className="h-11 w-full rounded-xl border border-[#DCE3F0] bg-[#FAFBFD] pl-10 pr-3.5 text-sm text-[#171C31] placeholder:text-[#8A94A6] focus:border-[#3978F6] focus:bg-white focus:outline-none"
+            value={pincode}
+            onChange={(e) => setPincode(e.target.value)}
+            placeholder="400001"
+            className="h-10 w-full rounded-xl border border-[#DCE3F0] bg-[#FAFBFD] px-3 text-sm focus:border-[#3978F6] focus:bg-white focus:outline-none"
           />
         </div>
       </div>
 
       <div>
-        <label
-          htmlFor="signup-business"
-          className="block text-xs font-semibold text-[#171C31] mb-1.5"
-        >
-          Business Name
-        </label>
-        <div className="relative">
-          <Building2
-            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8A94A6]"
-            aria-hidden="true"
-          />
-          <input
-            id="signup-business"
-            type="text"
-            required
-            value={businessName}
-            onChange={(e) => setBusinessName(e.target.value)}
-            placeholder="Sharma General Store"
-            className="h-11 w-full rounded-xl border border-[#DCE3F0] bg-[#FAFBFD] pl-10 pr-3.5 text-sm text-[#171C31] placeholder:text-[#8A94A6] focus:border-[#3978F6] focus:bg-white focus:outline-none"
-          />
-        </div>
-      </div>
-
-      <div>
-        <label
-          htmlFor="signup-email"
-          className="block text-xs font-semibold text-[#171C31] mb-1.5"
-        >
+        <label htmlFor="signup-email" className="mb-1 block text-xs font-semibold text-[#171C31]">
           Email Address
         </label>
         <div className="relative">
-          <Mail
-            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8A94A6]"
-            aria-hidden="true"
-          />
+          <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A94A6]" />
           <input
             id="signup-email"
             type="email"
             required
+            autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="owner@business.in"
-            className="h-11 w-full rounded-xl border border-[#DCE3F0] bg-[#FAFBFD] pl-10 pr-3.5 text-sm text-[#171C31] placeholder:text-[#8A94A6] focus:border-[#3978F6] focus:bg-white focus:outline-none"
+            className="h-10 w-full rounded-xl border border-[#DCE3F0] bg-[#FAFBFD] pl-9 pr-3 text-sm focus:border-[#3978F6] focus:bg-white focus:outline-none"
           />
         </div>
       </div>
 
-      <div>
-        <label
-          htmlFor="signup-password"
-          className="block text-xs font-semibold text-[#171C31] mb-1.5"
-        >
-          Password (min 6 characters)
-        </label>
-        <div className="relative">
-          <Lock
-            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8A94A6]"
-            aria-hidden="true"
-          />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <label htmlFor="signup-password" className="mb-1 block text-xs font-semibold text-[#171C31]">
+            Password
+          </label>
+          <div className="relative">
+            <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A94A6]" />
+            <input
+              id="signup-password"
+              type={showPassword ? "text" : "password"}
+              required
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Min 6 chars"
+              className="h-10 w-full rounded-xl border border-[#DCE3F0] bg-[#FAFBFD] pl-9 pr-9 text-sm focus:border-[#3978F6] focus:bg-white focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((p) => !p)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8A94A6] hover:text-[#171C31] cursor-pointer"
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
+        <div>
+          <label htmlFor="signup-confirm" className="mb-1 block text-xs font-semibold text-[#171C31]">
+            Confirm Password
+          </label>
           <input
-            id="signup-password"
-            type="password"
-            minLength={6}
+            id="signup-confirm"
+            type={showPassword ? "text" : "password"}
             required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Create a password"
-            className="h-11 w-full rounded-xl border border-[#DCE3F0] bg-[#FAFBFD] pl-10 pr-3.5 text-sm text-[#171C31] placeholder:text-[#8A94A6] focus:border-[#3978F6] focus:bg-white focus:outline-none"
+            minLength={6}
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Repeat password"
+            className="h-10 w-full rounded-xl border border-[#DCE3F0] bg-[#FAFBFD] px-3 text-sm focus:border-[#3978F6] focus:bg-white focus:outline-none"
           />
         </div>
       </div>
+
+      <label className="flex items-start gap-2 text-xs text-[#475467]">
+        <input
+          type="checkbox"
+          checked={acceptedTerms}
+          onChange={(e) => setAcceptedTerms(e.target.checked)}
+          className="mt-0.5 h-4 w-4 rounded border-[#DCE3F0] accent-[#171C31]"
+        />
+        <span>
+          I agree to the{" "}
+          <Link href={SITE_CONFIG.routes.terms} className="font-semibold text-[#3978F6] underline">
+            Terms of Service
+          </Link>{" "}
+          and{" "}
+          <Link href={SITE_CONFIG.routes.privacy} className="font-semibold text-[#3978F6] underline">
+            Privacy Policy
+          </Link>
+          .
+        </span>
+      </label>
 
       <button
         type="submit"
         disabled={loading}
-        className="mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#171C31] px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#252C49] disabled:opacity-60 cursor-pointer"
+        className="mt-1 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#171C31] px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#252C49] disabled:opacity-60 cursor-pointer"
       >
         <UserPlus className="h-4 w-4" aria-hidden="true" />
-        <span>{loading ? "Creating workspace..." : "Create Account & Open Dashboard"}</span>
+        <span>{loading ? "Creating workspace..." : "Create Account & Verify Email"}</span>
       </button>
 
       <button
@@ -492,12 +683,9 @@ export function SignupForm() {
         <span>Sign up with Google</span>
       </button>
 
-      <p className="pt-2 text-center text-xs text-[#68738A]">
+      <p className="pt-1 text-center text-xs text-[#68738A]">
         Already have an account?{" "}
-        <Link
-          href={SITE_CONFIG.routes.login}
-          className="font-semibold text-[#3978F6] hover:underline"
-        >
+        <Link href={SITE_CONFIG.routes.login} className="font-semibold text-[#3978F6] hover:underline">
           Login
         </Link>
       </p>
