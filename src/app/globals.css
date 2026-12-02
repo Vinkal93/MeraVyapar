@@ -48,6 +48,62 @@ html {
   }
 }
 
+/* Global Dark Mode Theme */
+html.dark {
+  color-scheme: dark;
+  --bg-primary: #0f172a;
+  --bg-secondary: #1e293b;
+  --app-bg: #0b1120;
+  --sidebar-bg: #111827;
+  --card-bg: #111827;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --border-subtle: #1e293b;
+}
+
+html.dark body {
+  background-color: #0b1120;
+  color: #f1f5f9;
+}
+
+html.dark .bg-white {
+  background-color: #111827 !important;
+}
+
+html.dark .bg-\[\#F7F8FA\],
+html.dark .bg-\[\#F7F9FF\],
+html.dark .bg-\[\#F9FAFB\],
+html.dark .bg-\[\#FAFBFD\] {
+  background-color: #0f172a !important;
+}
+
+html.dark .text-\[\#172033\],
+html.dark .text-\[\#171C31\],
+html.dark .text-\[\#344054\] {
+  color: #f1f5f9 !important;
+}
+
+html.dark .text-\[\#667085\],
+html.dark .text-\[\#68738A\],
+html.dark .text-\[\#475467\] {
+  color: #94a3b8 !important;
+}
+
+html.dark .border-\[\#EAECF0\],
+html.dark .border-\[\#E8ECF4\],
+html.dark .border-\[\#DCE3F0\] {
+  border-color: #1e293b !important;
+}
+
+html.dark input,
+html.dark textarea,
+html.dark select {
+  background-color: #0f172a !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
+}
+
 body {
   background-color: var(--bg-primary);
   color: var(--text-primary);

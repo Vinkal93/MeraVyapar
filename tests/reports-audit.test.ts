@@ -103,7 +103,8 @@ describe("Mera Vyapar Reports & Activity Log Module", () => {
       { canDiscount: true, canPriceOverride: true }
     );
 
-    const today = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     db.prepare(
       `INSERT INTO expenses (id, business_id, title, amount, expense_date)
        VALUES (?, ?, 'Shop Rent', 100, ?)`
@@ -125,19 +126,19 @@ describe("Mera Vyapar Reports & Activity Log Module", () => {
   });
 
   it("Computes real Sales, Purchases, Gross Profit, Net Profit, and GST reports", () => {
-    const overview = getReportsOverview(bizA, "today");
+    const overview = getReportsOverview(bizA, "thisMonth");
     assert.equal(overview.totalSales, 944);
     assert.equal(overview.totalPurchases, 1416);
     // Ex-tax sales = 800; COGS = 4 * 120 = 480 -> Gross Profit = 320; Expense = 100 -> Net Profit = 220
     assert.equal(overview.grossProfit, 320);
     assert.equal(overview.netProfit, 220);
 
-    const invReport = getReportData(bizA, "inventory_valuation", "today");
+    const invReport = getReportData(bizA, "inventory_valuation", "thisMonth");
     assert.equal(invReport.rows.length, 1);
     // Stock = 20 + 5 + 10 - 4 = 31 units
     assert.equal(invReport.rows[0][3], "31 pcs");
 
-    const gstReport = getReportData(bizA, "gst_summary", "today");
+    const gstReport = getReportData(bizA, "gst_summary", "thisMonth");
     assert.ok(gstReport.rows.length >= 2);
   });
 

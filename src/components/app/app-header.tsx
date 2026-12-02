@@ -11,8 +11,10 @@ import {
   ChevronDown,
   LogOut,
   Menu,
+  Moon,
   Search,
   Settings,
+  Sun,
   User,
 } from "lucide-react";
 import type { SessionContext } from "@/lib/auth";
@@ -50,8 +52,30 @@ export function AppHeader({
   const [unreadCount, setUnreadCount] = useState(0);
 
   const [profileOpen, setProfileOpen] = useState(false);
+  const [darkMode, setDarkMode] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("mv_theme");
+    const isDark = saved === "dark";
+    document.documentElement.classList.toggle("dark", isDark);
+    const id = requestAnimationFrame(() => setDarkMode(isDark));
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  function toggleDarkMode() {
+    const next = !darkMode;
+    setDarkMode(next);
+    const theme = next ? "dark" : "light";
+    localStorage.setItem("mv_theme", theme);
+    document.documentElement.classList.toggle("dark", next);
+    fetch("/api/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scope: "user_preferences", data: { theme } }),
+    }).catch(() => {});
+  }
 
   const fetchNotifications = useCallback(async () => {
     try {
@@ -180,8 +204,23 @@ export function AppHeader({
           </button>
         </div>
 
-        {/* Right: Notifications + User Profile */}
+        {/* Right: Theme Toggle + Notifications + User Profile */}
         <div className="flex items-center gap-2.5">
+          {/* Dark Mode Toggle */}
+          <button
+            type="button"
+            onClick={toggleDarkMode}
+            aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+            title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#EAECF0] bg-white text-[#172033] hover:bg-[#F7F8FA] cursor-pointer"
+          >
+            {darkMode ? (
+              <Sun className="h-4 w-4 text-[#F59E0B]" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+
           {/* Notification Bell */}
           <div ref={notifRef} className="relative">
             <button

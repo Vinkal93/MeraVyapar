@@ -154,147 +154,207 @@ export function InvoicePreviewModal({
         <ErrorState message={error} />
       ) : data ? (
         <div
-          className={`rounded-2xl border border-[#EAECF0] bg-white p-5 ${widthClass}`}
+          className={`mx-auto rounded-2xl border border-[#EAECF0] bg-white text-[#172033] print:border-0 print:shadow-none ${
+            format === "thermal58"
+              ? "max-w-[260px] p-3 font-mono text-[11px]"
+              : format === "thermal80"
+                ? "max-w-[340px] p-4 font-mono text-[12px]"
+                : "max-w-[740px] overflow-hidden text-[13px] shadow-xs"
+          }`}
         >
-          <div className="border-b border-[#EAECF0] pb-3 text-center sm:text-left flex flex-col sm:flex-row sm:justify-between gap-2">
-            <div>
-              <p className="text-[16px] font-extrabold text-[#172033]">
+          {/* Header Banner */}
+          {format === "a4" ? (
+            <div className="flex flex-col gap-3 bg-[#172033] px-6 py-5 text-white sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <span className="inline-block rounded-md bg-[#3478F6] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                  Tax Invoice
+                </span>
+                <p className="mt-1.5 text-[18px] font-extrabold">
+                  {data.business?.name ?? "Mera Vyapar"}
+                </p>
+                {data.business?.gstin && (
+                  <p className="text-[11px] text-[#CBD5E1]">
+                    GSTIN: <span className="font-mono font-semibold">{data.business.gstin}</span>
+                  </p>
+                )}
+                {data.business?.address && (
+                  <p className="text-[11px] text-[#CBD5E1]">
+                    {data.business.address}
+                  </p>
+                )}
+              </div>
+              <div className="sm:text-right">
+                <p className="font-mono text-[16px] font-extrabold text-white">
+                  {data.invoice.invoice_no}
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#CBD5E1]">
+                  Invoice Date: {data.invoice.invoice_date}
+                </p>
+                <span className="mt-1.5 inline-block rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#93C5FD]">
+                  {data.invoice.payment_status.replace("_", " ")}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2 border-b border-dashed border-[#D0D5DD] pb-3">
+              <p className="text-[15px] font-extrabold text-[#172033]">
                 {data.business?.name ?? "Mera Vyapar"}
               </p>
               {data.business?.gstin && (
-                <p className="text-[11px] text-[#667085]">
-                  GSTIN: {data.business.gstin}
-                </p>
+                <p className="text-[11px] text-[#667085]">GSTIN: {data.business.gstin}</p>
               )}
-              {data.business?.address && (
-                <p className="text-[11px] text-[#667085]">
-                  {data.business.address}
-                </p>
-              )}
-            </div>
-            <div className="sm:text-right">
               <p className="font-bold text-[#172033]">
-                {data.invoice.invoice_no}
-              </p>
-              <p className="text-[11px] text-[#667085]">
-                Date: {data.invoice.invoice_date}
-              </p>
-              <p className="text-[11px] font-semibold uppercase text-[#3478F6]">
-                {data.invoice.payment_status.replace("_", " ")}
+                {data.invoice.invoice_no} • {data.invoice.invoice_date}
               </p>
             </div>
-          </div>
+          )}
 
-          <div className="py-2.5 border-b border-[#EAECF0] text-[12px]">
-            <p className="text-[#667085]">
-              Billed To:{" "}
-              <strong className="text-[#172033]">
+          <div className={format === "a4" ? "p-6" : ""}>
+            {/* Bill To Box */}
+            <div className="mb-4 rounded-xl border border-[#EAECF0] bg-[#F8FAFC] p-3.5 text-[12px]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#667085]">
+                Billed To
+              </p>
+              <p className="mt-0.5 text-[14px] font-bold text-[#172033]">
                 {data.invoice.customer_name}
-              </strong>
-              {data.invoice.customer_phone
-                ? ` (${data.invoice.customer_phone})`
-                : ""}
-            </p>
-            {data.invoice.customer_gstin && (
-              <p className="text-[11px] text-[#667085]">
-                Customer GSTIN: {data.invoice.customer_gstin}
+                {data.invoice.customer_phone ? ` (${data.invoice.customer_phone})` : ""}
               </p>
-            )}
+              {data.invoice.customer_gstin && (
+                <p className="mt-0.5 font-mono text-[11px] text-[#475467]">
+                  Customer GSTIN: {data.invoice.customer_gstin}
+                </p>
+              )}
+            </div>
+
+            {/* Colored Item Table */}
+            <div className="overflow-x-auto rounded-xl border border-[#EAECF0]">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr
+                    className={
+                      format === "a4"
+                        ? "bg-[#172033] text-[11px] font-semibold uppercase tracking-wider text-white"
+                        : "border-b border-[#EAECF0] text-[11px] text-[#667085]"
+                    }
+                  >
+                    <th className="px-3 py-2.5">#</th>
+                    <th className="px-3 py-2.5">Item &amp; HSN</th>
+                    <th className="px-3 py-2.5 text-right">Qty</th>
+                    <th className="px-3 py-2.5 text-right">Rate</th>
+                    {format === "a4" && <th className="px-3 py-2.5 text-right">Tax</th>}
+                    <th className="px-3 py-2.5 text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EAECF0]">
+                  {data.items.map((item, idx) => (
+                    <tr
+                      key={item.id}
+                      className={idx % 2 === 1 && format === "a4" ? "bg-[#F8FAFC]" : "bg-white"}
+                    >
+                      <td className="px-3 py-2.5 text-[12px] text-[#667085]">{idx + 1}</td>
+                      <td className="px-3 py-2.5">
+                        <p className="font-semibold text-[#172033]">{item.product_name}</p>
+                        {(item.hsn_code || item.sku) && (
+                          <p className="text-[10px] text-[#667085]">
+                            {item.hsn_code ? `HSN: ${item.hsn_code}` : ""}
+                            {item.hsn_code && item.sku ? " • " : ""}
+                            {item.sku ? `SKU: ${item.sku}` : ""}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-right">
+                        {item.quantity} {item.unit}
+                      </td>
+                      <td className="px-3 py-2.5 text-right">
+                        ₹{item.unit_price.toLocaleString("en-IN")}
+                      </td>
+                      {format === "a4" && (
+                        <td className="px-3 py-2.5 text-right text-[#475467]">
+                          ₹{item.tax_amount.toLocaleString("en-IN")}
+                        </td>
+                      )}
+                      <td className="px-3 py-2.5 text-right font-semibold text-[#172033]">
+                        ₹{item.line_total.toLocaleString("en-IN")}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Totals & Tax Summary */}
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="rounded-xl border border-[#EAECF0] bg-[#F8FAFC] p-3.5 text-[11px] text-[#475467]">
+                <p className="font-bold uppercase tracking-wider text-[#172033]">
+                  Tax &amp; Payment Info
+                </p>
+                <p className="mt-1">
+                  Payments Recorded:{" "}
+                  {data.payments.length > 0
+                    ? data.payments
+                        .map((p) => `${p.payment_method.toUpperCase()} ₹${p.amount}`)
+                        .join(", ")
+                    : "None"}
+                </p>
+                <p className="mt-3 text-[10px] text-[#667085]">
+                  This is a computer-generated GST invoice from Mera Vyapar.
+                </p>
+              </div>
+
+              <div className="space-y-1.5 rounded-xl border border-[#EAECF0] bg-[#F8FAFC] p-3.5 text-[12px]">
+                <div className="flex justify-between">
+                  <span className="text-[#667085]">Taxable Subtotal</span>
+                  <span>₹{data.invoice.subtotal.toLocaleString("en-IN")}</span>
+                </div>
+                {data.invoice.discount_amount > 0 && (
+                  <div className="flex justify-between text-[#10B981]">
+                    <span>Discount</span>
+                    <span>- ₹{data.invoice.discount_amount.toLocaleString("en-IN")}</span>
+                  </div>
+                )}
+                {data.invoice.cgst_amount > 0 && (
+                  <>
+                    <div className="flex justify-between text-[#667085]">
+                      <span>CGST</span>
+                      <span>₹{data.invoice.cgst_amount.toLocaleString("en-IN")}</span>
+                    </div>
+                    <div className="flex justify-between text-[#667085]">
+                      <span>SGST</span>
+                      <span>₹{data.invoice.sgst_amount.toLocaleString("en-IN")}</span>
+                    </div>
+                  </>
+                )}
+                {data.invoice.igst_amount > 0 && (
+                  <div className="flex justify-between text-[#667085]">
+                    <span>IGST</span>
+                    <span>₹{data.invoice.igst_amount.toLocaleString("en-IN")}</span>
+                  </div>
+                )}
+                {data.invoice.shipping_charges > 0 && (
+                  <div className="flex justify-between text-[#667085]">
+                    <span>Shipping / Charges</span>
+                    <span>₹{data.invoice.shipping_charges.toLocaleString("en-IN")}</span>
+                  </div>
+                )}
+                <div className="flex justify-between border-t border-[#D0D5DD] pt-2 text-[15px] font-extrabold text-[#172033]">
+                  <span>Grand Total</span>
+                  <span className="text-[#3478F6]">
+                    ₹{data.invoice.total_amount.toLocaleString("en-IN")}
+                  </span>
+                </div>
+                <div className="flex justify-between text-[12px]">
+                  <span className="text-[#667085]">Amount Paid</span>
+                  <span>₹{data.invoice.paid_amount.toLocaleString("en-IN")}</span>
+                </div>
+                {data.invoice.balance_due > 0 && (
+                  <div className="flex justify-between text-[12px] font-bold text-[#EF4444]">
+                    <span>Balance Due</span>
+                    <span>₹{data.invoice.balance_due.toLocaleString("en-IN")}</span>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
-
-          <table className="w-full my-3 text-left border-collapse">
-            <thead>
-              <tr className="border-b border-[#EAECF0] text-[11px] text-[#667085]">
-                <th className="py-1.5">Item</th>
-                <th className="py-1.5 text-right">Qty</th>
-                <th className="py-1.5 text-right">Rate</th>
-                <th className="py-1.5 text-right">Total</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F2F4F7]">
-              {data.items.map((item) => (
-                <tr key={item.id}>
-                  <td className="py-2 pr-2">
-                    <p className="font-semibold text-[#172033]">
-                      {item.product_name}
-                    </p>
-                    {item.hsn_code && (
-                      <p className="text-[10px] text-[#98A2B3]">
-                        HSN: {item.hsn_code}
-                      </p>
-                    )}
-                  </td>
-                  <td className="py-2 text-right">
-                    {item.quantity} {item.unit}
-                  </td>
-                  <td className="py-2 text-right">
-                    ₹{item.unit_price.toLocaleString("en-IN")}
-                  </td>
-                  <td className="py-2 text-right font-semibold">
-                    ₹{item.line_total.toLocaleString("en-IN")}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          <div className="border-t border-[#EAECF0] pt-3 space-y-1 text-[12px]">
-            <div className="flex justify-between">
-              <span className="text-[#667085]">Subtotal</span>
-              <span>₹{data.invoice.subtotal.toLocaleString("en-IN")}</span>
-            </div>
-            {data.invoice.discount_amount > 0 && (
-              <div className="flex justify-between text-[#10B981]">
-                <span>Discount</span>
-                <span>
-                  - ₹{data.invoice.discount_amount.toLocaleString("en-IN")}
-                </span>
-              </div>
-            )}
-            {data.invoice.cgst_amount > 0 && (
-              <div className="flex justify-between text-[#667085]">
-                <span>CGST + SGST</span>
-                <span>
-                  ₹
-                  {(
-                    data.invoice.cgst_amount + data.invoice.sgst_amount
-                  ).toLocaleString("en-IN")}
-                </span>
-              </div>
-            )}
-            {data.invoice.igst_amount > 0 && (
-              <div className="flex justify-between text-[#667085]">
-                <span>IGST</span>
-                <span>₹{data.invoice.igst_amount.toLocaleString("en-IN")}</span>
-              </div>
-            )}
-            {data.invoice.shipping_charges > 0 && (
-              <div className="flex justify-between text-[#667085]">
-                <span>Shipping / Charges</span>
-                <span>
-                  ₹{data.invoice.shipping_charges.toLocaleString("en-IN")}
-                </span>
-              </div>
-            )}
-            <div className="flex justify-between border-t border-[#EAECF0] pt-2 text-[15px] font-extrabold text-[#172033]">
-              <span>Total Amount</span>
-              <span>₹{data.invoice.total_amount.toLocaleString("en-IN")}</span>
-            </div>
-            <div className="flex justify-between text-[12px]">
-              <span className="text-[#667085]">Paid</span>
-              <span>₹{data.invoice.paid_amount.toLocaleString("en-IN")}</span>
-            </div>
-            {data.invoice.balance_due > 0 && (
-              <div className="flex justify-between text-[12px] font-bold text-[#EF4444]">
-                <span>Balance Due</span>
-                <span>₹{data.invoice.balance_due.toLocaleString("en-IN")}</span>
-              </div>
-            )}
-          </div>
-
-          <p className="mt-4 border-t border-dashed border-[#EAECF0] pt-3 text-center text-[11px] text-[#98A2B3]">
-            Thank you for your business! • Generated by Mera Vyapar
-          </p>
         </div>
       ) : null}
     </CustomModal>

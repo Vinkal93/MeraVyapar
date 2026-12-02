@@ -468,6 +468,385 @@ function initSchema(db: DatabaseSync) {
     CREATE INDEX IF NOT EXISTS idx_audit_biz_date ON audit_logs(business_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_audit_biz_mod ON audit_logs(business_id, module, action_type);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_audit_idem ON audit_logs(business_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+    CREATE TABLE IF NOT EXISTS gst_business_configs (
+      business_id TEXT PRIMARY KEY REFERENCES businesses(id) ON DELETE CASCADE,
+      legal_name TEXT NOT NULL DEFAULT '',
+      trade_name TEXT NOT NULL DEFAULT '',
+      gstin TEXT,
+      registration_type TEXT NOT NULL DEFAULT 'regular',
+      state TEXT,
+      state_code TEXT,
+      principal_address TEXT,
+      additional_locations TEXT,
+      registration_date TEXT,
+      financial_year TEXT NOT NULL DEFAULT '2026-27',
+      filing_frequency TEXT NOT NULL DEFAULT 'monthly',
+      composition_scheme INTEGER NOT NULL DEFAULT 0,
+      composition_rate REAL NOT NULL DEFAULT 1,
+      gst_enabled INTEGER NOT NULL DEFAULT 1,
+      default_tax_inclusive INTEGER NOT NULL DEFAULT 0,
+      default_place_of_supply TEXT,
+      default_invoice_type TEXT NOT NULL DEFAULT 'tax_invoice',
+      hsn_required INTEGER NOT NULL DEFAULT 1,
+      rounding_rule TEXT NOT NULL DEFAULT 'nearest',
+      einvoice_enabled INTEGER NOT NULL DEFAULT 0,
+      einvoice_threshold REAL NOT NULL DEFAULT 50000000,
+      eway_bill_enabled INTEGER NOT NULL DEFAULT 0,
+      eway_bill_threshold REAL NOT NULL DEFAULT 50000,
+      verification_status TEXT NOT NULL DEFAULT 'unverified',
+      verification_provider TEXT,
+      verified_at TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS gst_tax_rules (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      tax_category TEXT NOT NULL,
+      rate REAL NOT NULL,
+      cess_rate REAL NOT NULL DEFAULT 0,
+      effective_from TEXT NOT NULL,
+      effective_until TEXT,
+      supply_type TEXT NOT NULL DEFAULT 'all',
+      hsn_sac_code TEXT,
+      business_category TEXT NOT NULL DEFAULT 'regular',
+      notification_ref TEXT,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      last_verified_date TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_gst_rules_biz ON gst_tax_rules(business_id, is_active, effective_from);
+
+    CREATE TABLE IF NOT EXISTS hsn_sac_master (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      code TEXT NOT NULL,
+      code_type TEXT NOT NULL DEFAULT 'HSN',
+      description TEXT NOT NULL,
+      gst_rate REAL NOT NULL DEFAULT 18,
+      cess_rate REAL NOT NULL DEFAULT 0,
+      unit TEXT NOT NULL DEFAULT 'pcs',
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_hsn_biz_code ON hsn_sac_master(business_id, code);
+
+    CREATE TABLE IF NOT EXISTS gst_itc_records (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      purchase_invoice_id TEXT NOT NULL REFERENCES purchase_invoices(id) ON DELETE CASCADE,
+      supplier_gstin TEXT,
+      supplier_invoice_no TEXT,
+      invoice_date TEXT NOT NULL,
+      taxable_value REAL NOT NULL DEFAULT 0,
+      cgst REAL NOT NULL DEFAULT 0,
+      sgst REAL NOT NULL DEFAULT 0,
+      igst REAL NOT NULL DEFAULT 0,
+      cess REAL NOT NULL DEFAULT 0,
+      eligibility TEXT NOT NULL DEFAULT 'pending_review',
+      reconciliation_status TEXT NOT NULL DEFAULT 'pending',
+      reversal_amount REAL NOT NULL DEFAULT 0,
+      reason TEXT,
+      updated_by TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_itc_purchase ON gst_itc_records(business_id, purchase_invoice_id);
+
+    CREATE TABLE IF NOT EXISTS gst_reconciliation_records (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      recon_type TEXT NOT NULL,
+      return_period TEXT NOT NULL,
+      external_ref TEXT,
+      external_gstin TEXT,
+      external_date TEXT,
+      external_taxable REAL NOT NULL DEFAULT 0,
+      external_tax REAL NOT NULL DEFAULT 0,
+      internal_invoice_id TEXT,
+      internal_taxable REAL NOT NULL DEFAULT 0,
+      internal_tax REAL NOT NULL DEFAULT 0,
+      match_status TEXT NOT NULL,
+      notes TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_recon_biz_period ON gst_reconciliation_records(business_id, recon_type, return_period);
+
+    CREATE TABLE IF NOT EXISTS gst_einvoices (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      sales_invoice_id TEXT NOT NULL REFERENCES sales_invoices(id) ON DELETE CASCADE,
+      invoice_number TEXT NOT NULL,
+      irn TEXT,
+      ack_no TEXT,
+      ack_date TEXT,
+      signed_qr_data TEXT,
+      status TEXT NOT NULL DEFAULT 'pending',
+      error_message TEXT,
+      payload_json TEXT,
+      response_json TEXT,
+      idempotency_key TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_einv_invoice ON gst_einvoices(business_id, sales_invoice_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_einv_idem ON gst_einvoices(business_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+    CREATE TABLE IF NOT EXISTS gst_eway_bills (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      document_type TEXT NOT NULL DEFAULT 'tax_invoice',
+      document_id TEXT NOT NULL,
+      document_number TEXT NOT NULL,
+      ewb_no TEXT,
+      valid_from TEXT,
+      valid_until TEXT,
+      transporter_name TEXT,
+      transporter_id TEXT,
+      vehicle_number TEXT,
+      transport_mode TEXT NOT NULL DEFAULT 'road',
+      distance_km REAL NOT NULL DEFAULT 0,
+      dispatch_from TEXT,
+      ship_to TEXT,
+      consignment_value REAL NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'pending',
+      error_message TEXT,
+      payload_json TEXT,
+      response_json TEXT,
+      idempotency_key TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_ewb_biz_doc ON gst_eway_bills(business_id, document_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_ewb_idem ON gst_eway_bills(business_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+    CREATE TABLE IF NOT EXISTS business_preferences (
+      business_id TEXT PRIMARY KEY REFERENCES businesses(id) ON DELETE CASCADE,
+      invoice_number_format TEXT NOT NULL DEFAULT '{PREFIX}-{FY}-{SEQ}',
+      auto_invoice_numbering INTEGER NOT NULL DEFAULT 1,
+      default_due_days INTEGER NOT NULL DEFAULT 15,
+      default_invoice_notes TEXT NOT NULL DEFAULT 'Thank you for your business!',
+      default_terms TEXT NOT NULL DEFAULT 'Goods once sold will not be taken back without original bill.',
+      date_format TEXT NOT NULL DEFAULT 'DD/MM/YYYY',
+      decimal_precision INTEGER NOT NULL DEFAULT 2,
+      show_logo INTEGER NOT NULL DEFAULT 1,
+      show_hsn INTEGER NOT NULL DEFAULT 1,
+      show_tax_breakdown INTEGER NOT NULL DEFAULT 1,
+      show_bank_details INTEGER NOT NULL DEFAULT 0,
+      show_upi_qr INTEGER NOT NULL DEFAULT 0,
+      show_signature INTEGER NOT NULL DEFAULT 1,
+      invoice_footer TEXT NOT NULL DEFAULT 'This is a computer-generated invoice.',
+      default_sales_doc_type TEXT NOT NULL DEFAULT 'tax_invoice',
+      default_purchase_doc_type TEXT NOT NULL DEFAULT 'tax_invoice',
+      default_payment_terms TEXT NOT NULL DEFAULT 'Due on Receipt',
+      default_sales_discount REAL NOT NULL DEFAULT 0,
+      default_purchase_discount REAL NOT NULL DEFAULT 0,
+      default_price_type TEXT NOT NULL DEFAULT 'exclusive',
+      require_customer_for_sales INTEGER NOT NULL DEFAULT 0,
+      require_supplier_for_purchases INTEGER NOT NULL DEFAULT 1,
+      auto_stock_update INTEGER NOT NULL DEFAULT 1,
+      stock_valuation_method TEXT NOT NULL DEFAULT 'weighted_average',
+      default_low_stock_threshold INTEGER NOT NULL DEFAULT 10,
+      default_unit TEXT NOT NULL DEFAULT 'pcs',
+      batch_tracking INTEGER NOT NULL DEFAULT 0,
+      expiry_tracking INTEGER NOT NULL DEFAULT 0,
+      serial_tracking INTEGER NOT NULL DEFAULT 0,
+      warehouse_enabled INTEGER NOT NULL DEFAULT 0,
+      default_payment_method TEXT NOT NULL DEFAULT 'cash',
+      upi_id TEXT,
+      bank_name TEXT,
+      account_holder TEXT,
+      account_number TEXT,
+      ifsc TEXT,
+      branch_name TEXT,
+      payment_reminders_enabled INTEGER NOT NULL DEFAULT 1,
+      notify_invoice INTEGER NOT NULL DEFAULT 1,
+      notify_payment_received INTEGER NOT NULL DEFAULT 1,
+      notify_payment_due INTEGER NOT NULL DEFAULT 1,
+      notify_low_stock INTEGER NOT NULL DEFAULT 1,
+      notify_purchase INTEGER NOT NULL DEFAULT 1,
+      notify_daily_summary INTEGER NOT NULL DEFAULT 0,
+      channel_in_app INTEGER NOT NULL DEFAULT 1,
+      channel_email INTEGER NOT NULL DEFAULT 0,
+      channel_whatsapp INTEGER NOT NULL DEFAULT 0,
+      updated_by TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS user_preferences (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      theme TEXT NOT NULL DEFAULT 'light',
+      language TEXT NOT NULL DEFAULT 'en-IN',
+      date_format TEXT NOT NULL DEFAULT 'DD/MM/YYYY',
+      number_format TEXT NOT NULL DEFAULT 'en-IN',
+      currency_format TEXT NOT NULL DEFAULT 'INR',
+      sidebar_collapsed INTEGER NOT NULL DEFAULT 0,
+      default_dashboard TEXT NOT NULL DEFAULT '/dashboard',
+      table_density TEXT NOT NULL DEFAULT 'comfortable',
+      notification_toast INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS business_backups (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      export_type TEXT NOT NULL DEFAULT 'full_json',
+      record_count INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'completed',
+      created_by TEXT,
+      created_by_name TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_backups_biz ON business_backups(business_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS account_groups (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      code TEXT NOT NULL,
+      parent_id TEXT REFERENCES account_groups(id) ON DELETE SET NULL,
+      primary_group TEXT NOT NULL CHECK (primary_group IN ('capital','assets','liabilities','income','expenses')),
+      nature TEXT NOT NULL CHECK (nature IN ('debit','credit')),
+      description TEXT,
+      is_system INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_acc_groups_biz_code ON account_groups(business_id, code);
+
+    CREATE TABLE IF NOT EXISTS account_ledgers (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      code TEXT NOT NULL,
+      group_id TEXT NOT NULL REFERENCES account_groups(id) ON DELETE RESTRICT,
+      opening_balance REAL NOT NULL DEFAULT 0,
+      opening_type TEXT NOT NULL DEFAULT 'debit' CHECK (opening_type IN ('debit','credit')),
+      opening_date TEXT,
+      system_key TEXT,
+      gstin TEXT,
+      address TEXT,
+      phone TEXT,
+      email TEXT,
+      bank_name TEXT,
+      account_number TEXT,
+      ifsc TEXT,
+      branch TEXT,
+      credit_limit REAL NOT NULL DEFAULT 0,
+      credit_period INTEGER NOT NULL DEFAULT 0,
+      notes TEXT,
+      is_system INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_acc_ledgers_biz_code ON account_ledgers(business_id, code);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_acc_ledgers_sys ON account_ledgers(business_id, system_key) WHERE system_key IS NOT NULL;
+
+    CREATE TABLE IF NOT EXISTS cash_bank_accounts (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      ledger_id TEXT NOT NULL REFERENCES account_ledgers(id) ON DELETE RESTRICT,
+      account_kind TEXT NOT NULL CHECK (account_kind IN ('cash','bank')),
+      account_name TEXT NOT NULL,
+      bank_name TEXT,
+      account_holder TEXT,
+      account_number TEXT,
+      ifsc TEXT,
+      branch TEXT,
+      account_type TEXT NOT NULL DEFAULT 'current',
+      opening_balance REAL NOT NULL DEFAULT 0,
+      opening_date TEXT,
+      is_default INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_cb_biz ON cash_bank_accounts(business_id, account_kind, is_active);
+
+    CREATE TABLE IF NOT EXISTS cost_centres (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      code TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'Department',
+      description TEXT,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_cost_centres_biz ON cost_centres(business_id, code);
+
+    CREATE TABLE IF NOT EXISTS income_expense_categories (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('income','expense')),
+      name TEXT NOT NULL,
+      parent_id TEXT,
+      ledger_id TEXT REFERENCES account_ledgers(id) ON DELETE SET NULL,
+      is_system INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_ie_cat_biz ON income_expense_categories(business_id, kind, is_active);
+
+    CREATE TABLE IF NOT EXISTS accounting_vouchers (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      voucher_no TEXT NOT NULL,
+      voucher_type TEXT NOT NULL CHECK (voucher_type IN ('payment','receipt','contra','journal','sales','purchase','debit_note','credit_note')),
+      voucher_date TEXT NOT NULL,
+      total_amount REAL NOT NULL DEFAULT 0,
+      narration TEXT,
+      reference_no TEXT,
+      source_type TEXT,
+      source_id TEXT,
+      status TEXT NOT NULL DEFAULT 'posted' CHECK (status IN ('draft','posted','reversed','cancelled')),
+      reversed_voucher_id TEXT,
+      reversal_reason TEXT,
+      idempotency_key TEXT,
+      created_by TEXT,
+      created_by_name TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_vouchers_biz_no ON accounting_vouchers(business_id, voucher_no);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_vouchers_idem ON accounting_vouchers(business_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_vouchers_biz_date ON accounting_vouchers(business_id, voucher_date DESC, voucher_type);
+
+    CREATE TABLE IF NOT EXISTS accounting_entries (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      voucher_id TEXT NOT NULL REFERENCES accounting_vouchers(id) ON DELETE CASCADE,
+      ledger_id TEXT NOT NULL REFERENCES account_ledgers(id) ON DELETE RESTRICT,
+      cost_centre_id TEXT REFERENCES cost_centres(id) ON DELETE SET NULL,
+      entry_date TEXT NOT NULL,
+      debit REAL NOT NULL DEFAULT 0,
+      credit REAL NOT NULL DEFAULT 0,
+      debit_paise INTEGER NOT NULL DEFAULT 0,
+      credit_paise INTEGER NOT NULL DEFAULT 0,
+      narration TEXT,
+      reconciled INTEGER NOT NULL DEFAULT 0,
+      reconciliation_date TEXT,
+      reconciliation_ref TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_entries_biz_ledger ON accounting_entries(business_id, ledger_id, entry_date);
+    CREATE INDEX IF NOT EXISTS idx_entries_voucher ON accounting_entries(voucher_id);
+
+    CREATE TABLE IF NOT EXISTS bank_reconciliations (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      bank_account_id TEXT NOT NULL REFERENCES cash_bank_accounts(id) ON DELETE CASCADE,
+      recon_date TEXT NOT NULL,
+      statement_opening REAL NOT NULL DEFAULT 0,
+      statement_closing REAL NOT NULL DEFAULT 0,
+      book_closing REAL NOT NULL DEFAULT 0,
+      difference REAL NOT NULL DEFAULT 0,
+      matched_count INTEGER NOT NULL DEFAULT 0,
+      unmatched_count INTEGER NOT NULL DEFAULT 0,
+      notes TEXT,
+      created_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_bank_recon_biz ON bank_reconciliations(business_id, bank_account_id, recon_date DESC);
   `);
 
   ensureColumns(db, "businesses", [
@@ -489,6 +868,41 @@ function initSchema(db: DatabaseSync) {
     { name: "email", def: "TEXT" },
     { name: "enabled_payment_methods", def: "TEXT NOT NULL DEFAULT '[\"cash\",\"upi\",\"card\",\"bank_transfer\"]'" },
     { name: "round_off_enabled", def: "INTEGER NOT NULL DEFAULT 1" },
+    { name: "logo_url", def: "TEXT" },
+    { name: "business_type", def: "TEXT NOT NULL DEFAULT 'retail'" },
+    { name: "owner_name", def: "TEXT" },
+    { name: "alt_phone", def: "TEXT" },
+    { name: "city", def: "TEXT" },
+    { name: "state", def: "TEXT" },
+    { name: "pincode", def: "TEXT" },
+    { name: "country", def: "TEXT NOT NULL DEFAULT 'India'" },
+    { name: "financial_year", def: "TEXT NOT NULL DEFAULT '2026-27'" },
+    { name: "description", def: "TEXT" },
+    { name: "website", def: "TEXT" },
+    { name: "updated_by", def: "TEXT" },
+    { name: "updated_at", def: "TEXT" },
+  ]);
+
+  ensureColumns(db, "business_members", [
+    { name: "is_active", def: "INTEGER NOT NULL DEFAULT 1" },
+    { name: "invited_by", def: "TEXT" },
+    { name: "updated_at", def: "TEXT" },
+  ]);
+
+  ensureColumns(db, "expenses", [
+    { name: "category", def: "TEXT NOT NULL DEFAULT 'Other Expenses'" },
+    { name: "ledger_id", def: "TEXT" },
+    { name: "payment_account_id", def: "TEXT" },
+    { name: "payment_method", def: "TEXT NOT NULL DEFAULT 'cash'" },
+    { name: "vendor_name", def: "TEXT" },
+    { name: "reference_no", def: "TEXT" },
+    { name: "gst_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "itc_eligible", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "cost_centre_id", def: "TEXT" },
+    { name: "voucher_id", def: "TEXT" },
+    { name: "status", def: "TEXT NOT NULL DEFAULT 'posted'" },
+    { name: "notes", def: "TEXT" },
+    { name: "created_by", def: "TEXT" },
   ]);
 
   ensureColumns(db, "suppliers", [
@@ -581,6 +995,11 @@ function initSchema(db: DatabaseSync) {
     { name: "balance_due", def: "REAL NOT NULL DEFAULT 0" },
     { name: "payment_status", def: "TEXT NOT NULL DEFAULT 'paid'" },
     { name: "is_interstate", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "cess_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "document_type", def: "TEXT NOT NULL DEFAULT 'tax_invoice'" },
+    { name: "place_of_supply", def: "TEXT" },
+    { name: "reverse_charge", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "gst_treatment", def: "TEXT NOT NULL DEFAULT 'regular'" },
     { name: "idempotency_key", def: "TEXT" },
     { name: "created_by", def: "TEXT" },
     { name: "created_by_name", def: "TEXT" },
@@ -603,6 +1022,11 @@ function initSchema(db: DatabaseSync) {
     { name: "balance_due", def: "REAL NOT NULL DEFAULT 0" },
     { name: "payment_status", def: "TEXT NOT NULL DEFAULT 'paid'" },
     { name: "is_interstate", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "cess_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "document_type", def: "TEXT NOT NULL DEFAULT 'tax_invoice'" },
+    { name: "place_of_supply", def: "TEXT" },
+    { name: "reverse_charge", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "gst_treatment", def: "TEXT NOT NULL DEFAULT 'regular'" },
     { name: "idempotency_key", def: "TEXT" },
     { name: "created_by", def: "TEXT" },
     { name: "created_by_name", def: "TEXT" },
@@ -616,9 +1040,18 @@ function initSchema(db: DatabaseSync) {
     { name: "gst_rate", def: "REAL NOT NULL DEFAULT 18" },
     { name: "tax_inclusive", def: "INTEGER NOT NULL DEFAULT 0" },
     { name: "tax_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "cess_rate", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "cess_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "supply_type", def: "TEXT NOT NULL DEFAULT 'taxable'" },
     { name: "discount_amount", def: "REAL NOT NULL DEFAULT 0" },
     { name: "is_custom", def: "INTEGER NOT NULL DEFAULT 0" },
     { name: "returned_qty", def: "REAL NOT NULL DEFAULT 0" },
+  ]);
+
+  ensureColumns(db, "purchase_items", [
+    { name: "cess_rate", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "cess_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "supply_type", def: "TEXT NOT NULL DEFAULT 'taxable'" },
   ]);
 
   ensureColumns(db, "products", [

@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { createSession, hashPassword, setSessionCookie } from "@/lib/auth";
+import { initializeBusinessAccounting } from "@/lib/accounting-engine";
 import { getDb } from "@/lib/db";
-import { getAdminAuth } from "@/lib/firebase-admin";
+import { verifyFirebaseIdToken } from "@/lib/firebase-admin";
 
 export async function POST(req: Request) {
   try {
@@ -21,8 +22,8 @@ export async function POST(req: Request) {
       );
     }
 
-    // Cryptographically verify the Firebase ID token & check revocation via Admin SDK
-    const decoded = await getAdminAuth().verifyIdToken(idToken, true);
+    // Cryptographically verify the Firebase ID token using Google's RS256 certificates
+    const decoded = await verifyFirebaseIdToken(idToken);
     if (!decoded.email) {
       return NextResponse.json(
         { error: "Verified Firebase account does not include an email." },
@@ -70,6 +71,8 @@ export async function POST(req: Request) {
         db.prepare(
           "INSERT INTO business_members (id, business_id, user_id, role) VALUES (?, ?, ?, 'owner')"
         ).run(memberId, businessId, userId);
+
+        initializeBusinessAccounting(db, businessId);
 
         db.prepare(
           "INSERT INTO notifications (id, business_id, title, message, category) VALUES (?, ?, ?, ?, 'info')"

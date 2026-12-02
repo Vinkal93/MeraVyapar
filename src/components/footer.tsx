@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SITE_CONFIG } from "@/config/site";
+import { BUSINESS_SOLUTIONS } from "@/config/solutions";
 import { BrandLogo } from "./brand-logo";
 import { CopyrightYear } from "./copyright-year";
 
@@ -9,17 +10,17 @@ export function Footer() {
       <div className="mx-auto max-w-[1240px] px-4 py-10 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-8 md:grid-cols-12">
           {/* Brand Summary */}
-          <div className="md:col-span-5">
+          <div className="md:col-span-4">
             <BrandLogo href="/" compact />
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-[#68738A]">
-              All-in-one billing, inventory, purchase, and reporting software
-              built for Indian retail shops, wholesalers, distributors, and
-              supermarkets.
+              All-in-one billing, inventory, purchase, accounting, GST, and
+              reporting software built for Indian retail shops, wholesalers,
+              distributors, and supermarkets.
             </p>
           </div>
 
           {/* Product Links */}
-          <div className="md:col-span-3">
+          <div className="md:col-span-2">
             <p className="text-xs font-bold uppercase tracking-wider text-[#171C31]">
               Product
             </p>
@@ -59,8 +60,35 @@ export function Footer() {
             </ul>
           </div>
 
+          {/* Solutions Links */}
+          <div className="md:col-span-3">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#171C31]">
+              Solutions
+            </p>
+            <ul className="mt-3 space-y-2 text-sm text-[#68738A]">
+              {BUSINESS_SOLUTIONS.map((sol) => (
+                <li key={sol.slug}>
+                  <Link
+                    href={`/solutions/${sol.slug}`}
+                    className="hover:text-[#3978F6] transition-colors"
+                  >
+                    {sol.shortLabel}
+                  </Link>
+                </li>
+              ))}
+              <li>
+                <Link
+                  href="/solutions"
+                  className="font-semibold text-[#3978F6] hover:underline"
+                >
+                  All Solutions →
+                </Link>
+              </li>
+            </ul>
+          </div>
+
           {/* Account & Legal */}
-          <div className="md:col-span-4">
+          <div className="md:col-span-3">
             <p className="text-xs font-bold uppercase tracking-wider text-[#171C31]">
               Account &amp; Legal
             </p>

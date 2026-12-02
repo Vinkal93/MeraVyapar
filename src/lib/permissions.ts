@@ -38,7 +38,24 @@ export type Permission =
   | "audit:view_staff"
   | "audit:view_sensitive"
   | "gst:view"
-  | "settings:manage";
+  | "gst:manage_settings"
+  | "gst:manage_rules"
+  | "gst:manage_itc"
+  | "gst:export"
+  | "gst:einvoice"
+  | "gst:eway_bill"
+  | "settings:view"
+  | "settings:manage"
+  | "settings:manage_staff"
+  | "settings:manage_security"
+  | "settings:manage_backup"
+  | "settings:manage_billing"
+  | "accounts:view"
+  | "accounts:manage_masters"
+  | "accounts:create_voucher"
+  | "accounts:reverse_voucher"
+  | "accounts:reconcile"
+  | "accounts:view_reports";
 
 const ALL_PERMISSIONS: Permission[] = [
   "dashboard:view",
@@ -78,7 +95,24 @@ const ALL_PERMISSIONS: Permission[] = [
   "audit:view_staff",
   "audit:view_sensitive",
   "gst:view",
+  "gst:manage_settings",
+  "gst:manage_rules",
+  "gst:manage_itc",
+  "gst:export",
+  "gst:einvoice",
+  "gst:eway_bill",
+  "settings:view",
   "settings:manage",
+  "settings:manage_staff",
+  "settings:manage_security",
+  "settings:manage_backup",
+  "settings:manage_billing",
+  "accounts:view",
+  "accounts:manage_masters",
+  "accounts:create_voucher",
+  "accounts:reverse_voucher",
+  "accounts:reconcile",
+  "accounts:view_reports",
 ];
 
 export const ROLE_PERMISSIONS: Record<BusinessRole, Permission[]> = {
@@ -116,6 +150,13 @@ export const ROLE_PERMISSIONS: Record<BusinessRole, Permission[]> = {
     "audit:view",
     "audit:view_staff",
     "gst:view",
+    "gst:manage_itc",
+    "gst:export",
+    "settings:view",
+    "accounts:view",
+    "accounts:create_voucher",
+    "accounts:reconcile",
+    "accounts:view_reports",
   ],
   cashier: [
     "dashboard:view",

@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { createSession, hashPassword, setSessionCookie } from "@/lib/auth";
+import { initializeBusinessAccounting } from "@/lib/accounting-engine";
 import { getDb } from "@/lib/db";
 
 export async function POST(req: Request) {
@@ -57,6 +58,8 @@ export async function POST(req: Request) {
       db.prepare(
         "INSERT INTO business_members (id, business_id, user_id, role) VALUES (?, ?, ?, 'owner')"
       ).run(memberId, businessId, userId);
+
+      initializeBusinessAccounting(db, businessId);
 
       db.prepare(
         "INSERT INTO notifications (id, business_id, title, message, category) VALUES (?, ?, ?, ?, 'info')"
