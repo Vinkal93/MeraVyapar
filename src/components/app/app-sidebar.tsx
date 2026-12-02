@@ -180,13 +180,15 @@ export function AppSidebar({
                     isCompact ? "justify-center px-0" : ""
                   } ${
                     isActive
-                      ? "bg-[#F7F8FA] font-semibold text-[#172033] border border-[#EAECF0] shadow-2xs"
-                      : "font-medium text-[#667085] hover:bg-[#F7F8FA]/70 hover:text-[#172033]"
+                      ? "bg-[#F7F8FA] font-semibold text-[#172033] border border-[#EAECF0] shadow-2xs dark:bg-slate-800/90 dark:text-white dark:border-slate-700"
+                      : "font-medium text-[#667085] hover:bg-[#F7F8FA]/70 hover:text-[#172033] dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-white"
                   }`}
                 >
                   <Icon
                     className={`h-4 w-4 shrink-0 ${
-                      isActive ? "text-[#172033]" : "text-[#667085]"
+                      isActive
+                        ? "text-[#172033] dark:text-white"
+                        : "text-[#667085] dark:text-slate-400"
                     }`}
                     aria-hidden="true"
                   />
@@ -206,21 +208,21 @@ export function AppSidebar({
                       <Link
                         href="/inventory"
                         onClick={isMobile ? onCloseMobile : undefined}
-                        className="block rounded-lg px-2 py-1 text-[12px] font-medium text-[#667085] hover:bg-[#F7F8FA] hover:text-[#172033]"
+                        className="block rounded-lg px-2 py-1 text-[12px] font-medium text-[#667085] hover:bg-[#F7F8FA] hover:text-[#172033] dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-white"
                       >
                         Stock Items
                       </Link>
                       <Link
                         href="/inventory?tab=groups"
                         onClick={isMobile ? onCloseMobile : undefined}
-                        className="block rounded-lg px-2 py-1 text-[12px] font-medium text-[#667085] hover:bg-[#F7F8FA] hover:text-[#172033]"
+                        className="block rounded-lg px-2 py-1 text-[12px] font-medium text-[#667085] hover:bg-[#F7F8FA] hover:text-[#172033] dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-white"
                       >
                         Stock Groups
                       </Link>
                       <Link
                         href="/inventory?tab=units"
                         onClick={isMobile ? onCloseMobile : undefined}
-                        className="block rounded-lg px-2 py-1 text-[12px] font-medium text-[#667085] hover:bg-[#F7F8FA] hover:text-[#172033]"
+                        className="block rounded-lg px-2 py-1 text-[12px] font-medium text-[#667085] hover:bg-[#F7F8FA] hover:text-[#172033] dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-white"
                       >
                         Units
                       </Link>

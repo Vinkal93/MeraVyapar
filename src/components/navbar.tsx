@@ -3,14 +3,31 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, Menu, X } from "lucide-react";
+import { ArrowRight, Menu, Moon, Sun, X } from "lucide-react";
 import { SITE_CONFIG } from "@/config/site";
 import { BrandLogo } from "./brand-logo";
 
 export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [darkMode, setDarkMode] = useState(false);
   const prefersReducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    const saved = localStorage.getItem("mv_theme");
+    const isDark = saved === "dark";
+    document.documentElement.classList.toggle("dark", isDark);
+    const id = requestAnimationFrame(() => setDarkMode(isDark));
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  function toggleDarkMode() {
+    const next = !darkMode;
+    setDarkMode(next);
+    const theme = next ? "dark" : "light";
+    localStorage.setItem("mv_theme", theme);
+    document.documentElement.classList.toggle("dark", next);
+  }
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -63,6 +80,19 @@ export function Navbar() {
         </nav>
 
         <div className="hidden lg:flex items-center gap-3">
+          <button
+            type="button"
+            onClick={toggleDarkMode}
+            aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+            title={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#E8ECF4] bg-white text-[#171C31] transition-colors hover:bg-[#F7F9FF] dark:border-slate-700 dark:bg-slate-800 dark:text-amber-300 dark:hover:bg-slate-700 cursor-pointer"
+          >
+            {darkMode ? (
+              <Sun className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
           <Link
             href={SITE_CONFIG.routes.login}
             className="inline-flex h-10 items-center justify-center rounded-full border border-[#E8ECF4] bg-white px-5 text-sm font-semibold text-[#171C31] transition-all duration-150 hover:border-[#D0D8EA] hover:bg-[#F7F9FF] active:scale-[0.98]"
@@ -71,27 +101,41 @@ export function Navbar() {
           </Link>
           <Link
             href={SITE_CONFIG.routes.signup}
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-full bg-[#171C31] px-5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-[#252C49] hover:-translate-y-0.5 active:translate-y-0"
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-full bg-[#171C31] px-5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-[#252C49] hover:-translate-y-0.5 active:translate-y-0 dark:bg-indigo-600 dark:hover:bg-indigo-500"
           >
             <span>Start Free Trial</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setMobileOpen((prev) => !prev)}
-          aria-expanded={mobileOpen}
-          aria-controls="mobile-navigation-panel"
-          aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
-          className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E8ECF4] bg-white text-[#171C31] lg:hidden hover:bg-[#F7F9FF]"
-        >
-          {mobileOpen ? (
-            <X className="h-5 w-5" aria-hidden="true" />
-          ) : (
-            <Menu className="h-5 w-5" aria-hidden="true" />
-          )}
-        </button>
+        <div className="flex items-center gap-2 lg:hidden">
+          <button
+            type="button"
+            onClick={toggleDarkMode}
+            aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E8ECF4] bg-white text-[#171C31] hover:bg-[#F7F9FF] dark:border-slate-700 dark:bg-slate-800 dark:text-amber-300"
+          >
+            {darkMode ? (
+              <Sun className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Moon className="h-5 w-5" aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileOpen((prev) => !prev)}
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-navigation-panel"
+            aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E8ECF4] bg-white text-[#171C31] hover:bg-[#F7F9FF]"
+          >
+            {mobileOpen ? (
+              <X className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            )}
+          </button>
+        </div>
       </div>
 
       <AnimatePresence>

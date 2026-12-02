@@ -49,9 +49,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${plusJakartaSans.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-white text-[#171C31] selection:bg-[#EAF1FF] selection:text-[#3978F6]">
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(localStorage.getItem('mv_theme')==='dark'){document.documentElement.classList.add('dark');}}catch(e){}`,
+          }}
+        />
+      </head>
+      <body className="min-h-full flex flex-col bg-white text-[#171C31] selection:bg-[#EAF1FF] selection:text-[#3978F6] dark:bg-[#0b1120] dark:text-[#f1f5f9]">
         {children}
       </body>
     </html>
