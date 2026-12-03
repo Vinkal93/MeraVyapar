@@ -297,6 +297,7 @@ const BUILTIN_PAYMENT_LABELS: Record<string, string> = {
   upi: "UPI (Manual / Reference)",
   card: "Card Terminal",
   bank_transfer: "Bank Transfer (NEFT / IMPS)",
+  credit: "Credit (Udhar)",
 };
 
 export function PaymentManageModal({

@@ -7,6 +7,7 @@ import {
   Banknote,
   Calendar,
   ChevronDown,
+  Clock,
   CreditCard,
   IndianRupee,
   Landmark,
@@ -148,7 +149,7 @@ export function SalesClient({
   const [walkinName, setWalkinName] = useState("");
   const [walkinPhone, setWalkinPhone] = useState("");
 
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
+  const [paymentMethod, setPaymentMethod] = useState<string>("cash");
   const [paymentAccountId, setPaymentAccountId] = useState<string>("");
   const [amountReceivedInput, setAmountReceivedInput] = useState<string>("");
   const [paymentRef, setPaymentRef] = useState("");
@@ -171,13 +172,22 @@ export function SalesClient({
   const [pendingModalOpen, setPendingModalOpen] = useState(false);
   const [morePayOpen, setMorePayOpen] = useState(false);
   const [profileCustomerId, setProfileCustomerId] = useState<string | null>(null);
+  const [creditModalOpen, setCreditModalOpen] = useState(false);
+  const [creditDueDate, setCreditDueDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 15);
+    return d.toISOString().slice(0, 10);
+  });
+  const [creditTakenBy, setCreditTakenBy] = useState("");
+  const [creditReceiverPhone, setCreditReceiverPhone] = useState("");
+  const [creditNotes, setCreditNotes] = useState("");
 
   const idempotencyRef = useRef<string>("");
   const productSearchRef = useRef<HTMLInputElement>(null);
   const customerSelectRef = useRef<HTMLDivElement>(null);
   const paymentAmountRef = useRef<HTMLInputElement>(null);
 
-  const { syncData } = useLiveSync();
+  const { syncData, mutateSyncData } = useLiveSync();
 
   const refreshSalesData = useCallback(
     async (nextRange = datePreset, nextCat = activeCategory, nextQ = searchQuery) => {
@@ -344,10 +354,22 @@ export function SalesClient({
           discountValue: Number(discountValue || 0),
           shippingCharges: Number(shippingCharges || 0),
           isInterstate,
-          paymentMethod,
+          paymentMethod: paymentMethod === "credit" ? "cash" : paymentMethod,
           paymentAccountId: paymentAccountId || undefined,
           amountReceived: receivedNum,
-          paymentReference: paymentRef.trim() || undefined,
+          dueDate:
+            paymentMethod === "credit" || receivedNum < billCalc.totalAmount
+              ? creditDueDate
+              : undefined,
+          paymentReference:
+            [
+              paymentRef.trim(),
+              creditTakenBy.trim() ? `Taken by: ${creditTakenBy.trim()}` : "",
+              creditReceiverPhone.trim() ? `Ph: ${creditReceiverPhone.trim()}` : "",
+              creditNotes.trim(),
+            ]
+              .filter(Boolean)
+              .join(" • ") || undefined,
           idempotencyKey: idempotencyRef.current,
         }),
       });
@@ -363,11 +385,71 @@ export function SalesClient({
       }
 
       showToast(`Bill ${json.invoiceNo} generated!`, "success");
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const custNameFinal = cust ? cust.name : walkinName.trim() || "Walk-in Customer";
+      const dueAmt = Math.max(0, roundMoney(billCalc.totalAmount - receivedNum));
+      const paidFinal = Math.min(billCalc.totalAmount, receivedNum);
+
+      mutateSyncData((prev) => ({
+        ...prev,
+        sales: [
+          {
+            id: json.invoiceId!,
+            invoice_no: json.invoiceNo || "INV",
+            customer_id: cust?.id ?? null,
+            customer_name: custNameFinal,
+            invoice_date: todayIso,
+            subtotal: billCalc.subtotal,
+            tax_amount: billCalc.cgstAmount + billCalc.sgstAmount + billCalc.igstAmount,
+            discount_amount: billCalc.billDiscountAmount,
+            total_amount: billCalc.totalAmount,
+            paid_amount: paidFinal,
+            balance_due: dueAmt,
+            payment_method: paymentMethod === "credit" ? "cash" : paymentMethod,
+            payment_status: dueAmt === 0 ? "paid" : paidFinal > 0 ? "partial" : "unpaid",
+            status: "confirmed",
+            created_at: new Date().toISOString(),
+          },
+          ...prev.sales,
+        ],
+        transactions: [
+          {
+            id: json.invoiceId!,
+            category: "sale",
+            type: "sale",
+            referenceNo: json.invoiceNo || "INV",
+            partyOrTitle: custNameFinal,
+            date: todayIso,
+            amount: billCalc.totalAmount,
+            status: dueAmt === 0 ? "paid" : paidFinal > 0 ? "partial" : "unpaid",
+            notes: "",
+            canDelete: true,
+          },
+          ...prev.transactions,
+        ],
+        products: prev.products.map((p) => {
+          const soldQty = cart
+            .filter((c) => c.productId === p.id)
+            .reduce((s, c) => s + c.quantity, 0);
+          return soldQty > 0
+            ? { ...p, stock_qty: Math.max(0, p.stock_qty - soldQty) }
+            : p;
+        }),
+        customers: cust && dueAmt > 0
+          ? prev.customers.map((c) =>
+              c.id === cust.id ? { ...c, balance: roundMoney(c.balance + dueAmt) } : c
+            )
+          : prev.customers,
+      }));
+
       setCart([]);
       setDiscountValue("0");
       setShippingCharges("0");
       setAmountReceivedInput("");
       setPaymentRef("");
+      setCreditTakenBy("");
+      setCreditReceiverPhone("");
+      setCreditNotes("");
       idempotencyRef.current = `sale-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       setPreviewInvoiceId(json.invoiceId);
       notifyDataChanged("sale_created");
@@ -1038,12 +1120,14 @@ export function SalesClient({
                 upi: Smartphone,
                 card: CreditCard,
                 bank_transfer: Landmark,
+                credit: Clock,
               };
               const labelMap: Record<string, string> = {
                 cash: "Cash",
                 upi: "UPI",
                 card: "Card",
                 bank_transfer: "Bank Transfer",
+                credit: "Credit (Udhar)",
               };
               const formatLabel = (id: string) =>
                 labelMap[id] ||
@@ -1056,9 +1140,18 @@ export function SalesClient({
                   ? enabled.filter((id) =>
                       data.settings.favoritePaymentMethods!.includes(id)
                     )
-                  : enabled.slice(0, 4);
-              const visibleFavs = favList.length > 0 ? favList : enabled.slice(0, 4);
+                  : enabled.slice(0, 5);
+              const visibleFavs = favList.length > 0 ? favList : enabled.slice(0, 5);
               const moreList = enabled.filter((id) => !visibleFavs.includes(id));
+
+              const selectMode = (id: string) => {
+                setPaymentMethod(id);
+                setMorePayOpen(false);
+                if (id === "credit") {
+                  setAmountReceivedInput("0");
+                  setCreditModalOpen(true);
+                }
+              };
 
               return (
                 <div className="space-y-2">
@@ -1070,13 +1163,12 @@ export function SalesClient({
                         <button
                           key={id}
                           type="button"
-                          onClick={() => {
-                            setPaymentMethod(id);
-                            setMorePayOpen(false);
-                          }}
+                          onClick={() => selectMode(id)}
                           className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-[12px] font-semibold transition-colors cursor-pointer ${
                             active
-                              ? "border-[#172033] bg-[#172033] text-white"
+                              ? id === "credit"
+                                ? "border-[#F59E0B] bg-[#FFF7ED] text-[#B45309]"
+                                : "border-[#172033] bg-[#172033] text-white"
                               : "border-[#EAECF0] bg-white text-[#172033] hover:bg-[#F7F8FA]"
                           }`}
                         >
@@ -1086,6 +1178,22 @@ export function SalesClient({
                       );
                     })}
                   </div>
+
+                  {paymentMethod === "credit" && (
+                    <div className="flex items-center justify-between rounded-xl border border-[#F59E0B]/40 bg-[#FFF7ED] px-3 py-2 text-[11px] text-[#92400E]">
+                      <div className="truncate">
+                        <span className="font-semibold">Due: {creditDueDate}</span>
+                        {creditTakenBy && <span> • By: {creditTakenBy}</span>}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCreditModalOpen(true)}
+                        className="ml-2 shrink-0 font-bold text-[#B45309] underline cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                  )}
 
                   {moreList.length > 0 && (
                     <div className="relative">
@@ -1112,10 +1220,7 @@ export function SalesClient({
                             <button
                               key={id}
                               type="button"
-                              onClick={() => {
-                                setPaymentMethod(id);
-                                setMorePayOpen(false);
-                              }}
+                              onClick={() => selectMode(id)}
                               className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[12px] font-medium cursor-pointer ${
                                 paymentMethod === id
                                   ? "bg-[#EFF6FF] font-semibold text-[#3478F6]"
@@ -1520,6 +1625,82 @@ export function SalesClient({
               </div>
             );
           })()}
+        </div>
+      </CustomModal>
+
+      {/* Credit (Udhar) Details Popup */}
+      <CustomModal
+        open={creditModalOpen}
+        onClose={() => setCreditModalOpen(false)}
+        title="Credit (Udhar) Details"
+        subtitle="Enter payment due date and who took the goods on credit"
+      >
+        <div className="space-y-3.5 text-[13px]">
+          <div>
+            <label className="block text-[12px] font-semibold text-[#172033] mb-1">
+              Date of Payment (Due Date) *
+            </label>
+            <input
+              type="date"
+              required
+              value={creditDueDate}
+              onChange={(e) => setCreditDueDate(e.target.value)}
+              className="h-10 w-full rounded-xl border border-[#EAECF0] px-3 text-[13px]"
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-[12px] font-semibold text-[#172033] mb-1">
+                Kaun Leke Gaya (Receiver Name)
+              </label>
+              <input
+                type="text"
+                value={creditTakenBy}
+                onChange={(e) => setCreditTakenBy(e.target.value)}
+                placeholder="e.g. Self / Ramesh / Driver"
+                className="h-10 w-full rounded-xl border border-[#EAECF0] px-3 text-[13px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] font-semibold text-[#172033] mb-1">
+                Receiver Phone
+              </label>
+              <input
+                type="text"
+                value={creditReceiverPhone}
+                onChange={(e) => setCreditReceiverPhone(e.target.value)}
+                placeholder="+91 98..."
+                className="h-10 w-full rounded-xl border border-[#EAECF0] px-3 text-[13px]"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-[12px] font-semibold text-[#172033] mb-1">
+              Notes / Remarks
+            </label>
+            <input
+              type="text"
+              value={creditNotes}
+              onChange={(e) => setCreditNotes(e.target.value)}
+              placeholder="Optional credit terms or note..."
+              className="h-10 w-full rounded-xl border border-[#EAECF0] px-3 text-[13px]"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <CustomButton
+              type="button"
+              variant="secondary"
+              onClick={() => setCreditModalOpen(false)}
+            >
+              Close
+            </CustomButton>
+            <CustomButton
+              type="button"
+              onClick={() => setCreditModalOpen(false)}
+            >
+              Save Credit Details
+            </CustomButton>
+          </div>
         </div>
       </CustomModal>
 

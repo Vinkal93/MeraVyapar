@@ -16,6 +16,7 @@ interface LiveSyncContextValue {
   syncing: boolean;
   lastSyncedAt: string | null;
   triggerSync: () => Promise<void>;
+  mutateSyncData: (updater: (prev: LiveSyncPayload) => LiveSyncPayload) => void;
 }
 
 const LiveSyncContext = createContext<LiveSyncContextValue>({
@@ -23,6 +24,7 @@ const LiveSyncContext = createContext<LiveSyncContextValue>({
   syncing: false,
   lastSyncedAt: null,
   triggerSync: async () => {},
+  mutateSyncData: () => {},
 });
 
 const SYNC_CHANNEL = "mv-live-sync";
@@ -160,6 +162,30 @@ export function LiveSyncProvider({
     return run;
   }, [businessId, userEmail]);
 
+  const mutateSyncData = useCallback(
+    (updater: (prev: LiveSyncPayload) => LiveSyncPayload) => {
+      setSyncData((prev) => {
+        const base: LiveSyncPayload = prev ?? {
+          businessId,
+          syncedAt: new Date().toISOString(),
+          transactions: [],
+          sales: [],
+          purchases: [],
+          products: [],
+          customers: [],
+          suppliers: [],
+          accounts: null,
+          audit: null,
+        };
+        const next = { ...updater(base), syncedAt: new Date().toISOString() };
+        saveTenantSnapshot(userEmail, businessId, next);
+        setLastSyncedAt(next.syncedAt);
+        return next;
+      });
+    },
+    [businessId, userEmail]
+  );
+
   // Instant 0ms hydration from tenant-scoped local cache, then background sync
   useEffect(() => {
     const cached = loadTenantSnapshot(userEmail, businessId);
@@ -206,7 +232,7 @@ export function LiveSyncProvider({
 
   return (
     <LiveSyncContext.Provider
-      value={{ syncData, syncing, lastSyncedAt, triggerSync }}
+      value={{ syncData, syncing, lastSyncedAt, triggerSync, mutateSyncData }}
     >
       {children}
     </LiveSyncContext.Provider>

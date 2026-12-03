@@ -63,14 +63,17 @@ export async function GET(req: Request) {
       }
     | undefined;
 
-  let enabledPaymentMethods = ["cash", "upi", "card", "bank_transfer"];
+  let enabledPaymentMethods = ["cash", "upi", "card", "bank_transfer", "credit"];
   try {
     if (bizRow?.methods) enabledPaymentMethods = JSON.parse(bizRow.methods);
+    if (!bizRow?.fav_methods && !enabledPaymentMethods.includes("credit")) {
+      enabledPaymentMethods.push("credit");
+    }
   } catch {
     // keep default
   }
 
-  let favoritePaymentMethods: string[] = enabledPaymentMethods.slice(0, 4);
+  let favoritePaymentMethods: string[] = enabledPaymentMethods.slice(0, 5);
   try {
     if (bizRow?.fav_methods) favoritePaymentMethods = JSON.parse(bizRow.fav_methods);
   } catch {
