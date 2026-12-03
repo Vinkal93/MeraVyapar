@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { AlertTriangle, Eye, Search, Trash2 } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, Eye, RefreshCw, Search, Trash2 } from "lucide-react";
+import { notifyDataChanged, useLiveSync } from "@/components/app/live-sync-provider";
 import {
   CustomBadge,
   CustomButton,
@@ -38,8 +39,15 @@ export function TransactionsClient({
   canDelete: boolean;
 }) {
   const { showToast } = useToast();
+  const { syncData, syncing, triggerSync } = useLiveSync();
   const [items, setItems] = useState<UnifiedTransactionItem[]>(initialItems);
   const [typeFilter, setTypeFilter] = useState("all");
+
+  useEffect(() => {
+    if (syncData?.transactions) {
+      setItems(syncData.transactions);
+    }
+  }, [syncData?.transactions]);
   const [search, setSearch] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<UnifiedTransactionItem | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -106,6 +114,7 @@ export function TransactionsClient({
         prev.filter((i) => !(i.id === deleteTarget.id && i.category === deleteTarget.category))
       );
       setDeleteTarget(null);
+      notifyDataChanged("delete_transaction");
       showToast(
         "Transaction & all linked Stock, Cash/Bank & Ledger entries reversed.",
         "success"
@@ -120,6 +129,17 @@ export function TransactionsClient({
       <PageHeading
         title="All Transactions"
         subtitle="Unified ledger across Sales, Purchases, Payments, Returns, Contra, Journals & Expenses"
+        actions={
+          <CustomButton
+            variant="secondary"
+            size="sm"
+            onClick={() => void triggerSync()}
+            disabled={syncing}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
+            {syncing ? "Syncing..." : "Live Sync"}
+          </CustomButton>
+        }
       />
 
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

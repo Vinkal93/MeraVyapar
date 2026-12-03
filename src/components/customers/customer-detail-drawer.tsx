@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Download, Printer } from "lucide-react";
+import { useLiveSync } from "@/components/app/live-sync-provider";
 import { CustomModal } from "@/components/ui/custom-modal";
 import {
   CustomBadge,
@@ -101,10 +102,15 @@ export function CustomerDetailDrawer({
   onEdit: () => void;
   onRecordPayment: () => void;
 }) {
+  const { syncData } = useLiveSync();
   const [tab, setTab] = useState<DetailTab>(initialTab);
   const [data, setData] = useState<CustomerDetailPayload | null>(null);
   const [loading, setLoading] = useState(Boolean(open && customerId));
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) setTab(initialTab);
+  }, [open, customerId, initialTab]);
 
   const [stmtStart, setStmtStart] = useState(() => {
     const d = new Date();
@@ -119,7 +125,7 @@ export function CustomerDetailDrawer({
   useEffect(() => {
     if (!open || !customerId) return;
     let active = true;
-    fetch(`/api/customers/${customerId}`)
+    fetch(`/api/customers/${customerId}`, { cache: "no-store" })
       .then(async (r) => {
         if (!r.ok) throw new Error("Failed to load customer profile.");
         return (await r.json()) as CustomerDetailPayload;
@@ -140,7 +146,7 @@ export function CustomerDetailDrawer({
     return () => {
       active = false;
     };
-  }, [open, customerId]);
+  }, [open, customerId, syncData?.syncedAt]);
 
   useEffect(() => {
     if (!open || !customerId || tab !== "statements") return;
@@ -238,22 +244,25 @@ export function CustomerDetailDrawer({
               </p>
             </div>
             <div>
-              <p className="text-[#667085]">Outstanding</p>
+              <p className="text-[#667085]">Debt / Outstanding (Udhar)</p>
               <p className="font-bold text-[#EF4444]">
                 ₹{fin.outstandingAmount.toLocaleString("en-IN")}
               </p>
             </div>
             <div>
-              <p className="text-[#667085]">
-                {fin.advanceAmount > 0 ? "Advance" : "Available Credit"}
-              </p>
+              <p className="text-[#667085]">Advance Balance</p>
               <p className="font-bold text-[#3478F6]">
-                {fin.advanceAmount > 0
-                  ? `₹${fin.advanceAmount.toLocaleString("en-IN")}`
-                  : fin.availableCredit !== null
-                    ? `₹${fin.availableCredit.toLocaleString("en-IN")} / ₹${fin.creditLimit.toLocaleString("en-IN")}`
-                    : "No limit"}
+                ₹{fin.advanceAmount.toLocaleString("en-IN")}
               </p>
+            </div>
+            <div className="col-span-2 flex items-center justify-between border-t border-[#EAECF0] pt-2 text-[11px] text-[#667085]">
+              <span>Credit Limit: {fin.creditLimit > 0 ? `₹${fin.creditLimit.toLocaleString("en-IN")}` : "No limit"}</span>
+              <span>
+                Available Credit:{" "}
+                {fin.availableCredit !== null
+                  ? `₹${fin.availableCredit.toLocaleString("en-IN")}`
+                  : "Unlimited"}
+              </span>
             </div>
           </div>
 

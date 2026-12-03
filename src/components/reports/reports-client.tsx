@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Activity,
   ArrowDownLeft,
@@ -39,6 +39,11 @@ import {
   type AuditSummaryData,
   type StaffActivityItem,
 } from "./activity-log-client";
+import { useLiveSync } from "@/components/app/live-sync-provider";
+import {
+  computeLiveAccountsDashboard,
+  computeLiveDashboardSummary,
+} from "@/lib/live-calc";
 
 const DATE_PRESET_OPTIONS: Array<{ value: DateRangePreset; label: string }> = [
   { value: "today", label: "Today" },
@@ -165,6 +170,7 @@ export function ReportsClient({
   canViewStaff: boolean;
 }) {
   const { showToast } = useToast();
+  const { syncData } = useLiveSync();
   const [section, setSection] = useState<"reports" | "audit">("reports");
 
   const [preset, setPreset] = useState<DateRangePreset>("thisMonth");
@@ -176,6 +182,24 @@ export function ReportsClient({
   const [overview, setOverview] = useState<ReportsOverview>(initialOverview);
   const [report, setReport] = useState<ReportResult>(initialReport);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!syncData) return;
+    const dash = computeLiveDashboardSummary(syncData, preset, customStart, customEnd);
+    const acc = computeLiveAccountsDashboard(syncData);
+    setOverview((prev) => ({
+      ...prev,
+      totalSales: dash.totalSales,
+      totalPurchases: dash.totalPurchase,
+      grossProfit: canViewFinancial ? dash.exTaxSales - dash.totalPurchase : 0,
+      netProfit: canViewFinancial ? dash.netProfit : 0,
+      totalReceivables: acc.kpis.totalReceivables,
+      totalPayables: acc.kpis.totalPayables,
+      salesChangePct: dash.salesChangePct,
+      purchaseChangePct: dash.purchaseChangePct,
+      profitChangePct: canViewFinancial ? dash.profitChangePct : null,
+    }));
+  }, [syncData, preset, customStart, customEnd, canViewFinancial]);
 
   async function fetchReport(overrides?: {
     key?: ReportKey;

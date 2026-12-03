@@ -28,6 +28,7 @@ import {
   PageContainer,
 } from "@/components/ui/primitives";
 import { StatCard } from "@/components/ui/stat-card";
+import { notifyDataChanged, useLiveSync } from "@/components/app/live-sync-provider";
 import { CustomerDetailDrawer } from "./customer-detail-drawer";
 import { CustomerFormModal } from "./customer-form-modal";
 import { CustomerPaymentModal } from "./customer-payment-modal";
@@ -63,6 +64,7 @@ export function CustomersClient({
   initialData: CustomersInitialPayload;
 }) {
   const { showToast } = useToast();
+  const { syncData } = useLiveSync();
   const canManage = hasPermission(session.activeBusiness.role, "customers:manage");
 
   const [data, setData] = useState<CustomersInitialPayload>(initialData);
@@ -105,12 +107,18 @@ export function CustomersClient({
       page: String(page),
       pageSize: String(pageSize),
     });
-    const res = await fetch(`/api/customers?${params.toString()}`);
+    const res = await fetch(`/api/customers?${params.toString()}`, { cache: "no-store" });
     if (res.ok) {
       const json = (await res.json()) as CustomersInitialPayload;
       setData(json);
     }
   }, [activeTab, debouncedQ, typeFilter, stateFilter, sortValue, page, pageSize]);
+
+  useEffect(() => {
+    if (syncData?.syncedAt) {
+      void refreshCustomers();
+    }
+  }, [syncData?.syncedAt, refreshCustomers]);
 
   useEffect(() => {
     let active = true;
@@ -563,7 +571,10 @@ export function CustomersClient({
         open={formOpen}
         customer={editTarget}
         onClose={() => setFormOpen(false)}
-        onSuccess={refreshCustomers}
+        onSuccess={() => {
+          notifyDataChanged("customer_saved");
+          void refreshCustomers();
+        }}
       />
 
       <CustomerPaymentModal
@@ -573,7 +584,10 @@ export function CustomersClient({
         customerName={paymentTarget?.name ?? ""}
         outstandingBalance={Math.max(0, paymentTarget?.balance ?? 0)}
         onClose={() => setPaymentTarget(null)}
-        onSuccess={refreshCustomers}
+        onSuccess={() => {
+          notifyDataChanged("customer_payment");
+          void refreshCustomers();
+        }}
       />
 
       <CustomerDetailDrawer

@@ -23,6 +23,7 @@ import {
   Users,
 } from "lucide-react";
 import type { SessionContext } from "@/lib/auth";
+import { notifyDataChanged } from "@/components/app/live-sync-provider";
 import type { DateRangePreset } from "@/lib/dashboard-service";
 import { hasPermission } from "@/lib/permissions";
 import { calculateInvoiceTotals, roundMoney } from "@/lib/sales-calc";
@@ -355,6 +356,7 @@ export function SalesClient({
       setPaymentRef("");
       idempotencyRef.current = `sale-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       setPreviewInvoiceId(json.invoiceId);
+      notifyDataChanged("sale_created");
       refreshSalesData();
     } catch {
       showToast("Network error while generating bill.", "error");

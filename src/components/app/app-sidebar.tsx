@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
+  AlertTriangle,
   ArrowLeftRight,
   ArrowRight,
   BarChart3,
@@ -50,6 +51,7 @@ const MENU_ITEMS: NavMenuItem[] = [
   { label: "Purchase", href: "/purchase", icon: ShoppingBag, permission: "purchase:view" },
   { label: "Inventory", href: "/inventory", icon: Boxes, permission: "inventory:view" },
   { label: "Customers", href: "/customers", icon: Users, permission: "customers:view" },
+  { label: "Due & Defaulters", href: "/dues", icon: AlertTriangle, permission: "customers:view" },
   { label: "Suppliers", href: "/suppliers", icon: Truck, permission: "suppliers:view" },
   { label: "Accounts", href: "/accounts", icon: Landmark, permission: "accounts:view" },
   { label: "Transactions", href: "/transactions", icon: ArrowLeftRight, permission: "dashboard:view" },

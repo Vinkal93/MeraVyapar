@@ -184,6 +184,7 @@ export interface CreateSaleInput {
   amountReceived?: number;
   paymentReference?: string;
   invoiceDate?: string;
+  dueDate?: string;
   idempotencyKey?: string;
   status?: "confirmed" | "draft";
 }
@@ -400,8 +401,8 @@ export function createSalesInvoice(
   const invoiceId = `inv_${crypto.randomUUID()}`;
   const invoiceDate = input.invoiceDate?.trim() || new Date().toISOString().slice(0, 10);
 
-  // Check customer credit limit & compute dueDate if customer is linked
-  let dueDate: string | null = null;
+  // Check customer credit limit & compute dueDate if customer is linked or explicit dueDate provided
+  let dueDate: string | null = input.dueDate?.trim() || null;
   let custBalanceBefore = 0;
   let custCreditLimit = 0;
   if (customerId && !isDraft) {
@@ -415,9 +416,11 @@ export function createSalesInvoice(
     if (custFin) {
       custBalanceBefore = custFin.balance;
       custCreditLimit = custFin.credit_limit;
-      const d = new Date(invoiceDate);
-      d.setDate(d.getDate() + (custFin.credit_period_days || 30));
-      dueDate = d.toISOString().slice(0, 10);
+      if (!dueDate) {
+        const d = new Date(invoiceDate);
+        d.setDate(d.getDate() + (custFin.credit_period_days || 30));
+        dueDate = d.toISOString().slice(0, 10);
+      }
 
       const bizBlock = db
         .prepare("SELECT COALESCE(block_on_credit_limit, 0) as blk FROM businesses WHERE id = ?")

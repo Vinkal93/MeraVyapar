@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowLeftRight,
@@ -10,10 +10,13 @@ import {
   IndianRupee,
   Landmark,
   Plus,
+  RefreshCw,
   RotateCcw,
   TrendingUp,
   Wallet,
 } from "lucide-react";
+import { notifyDataChanged, useLiveSync } from "@/components/app/live-sync-provider";
+import { computeLiveAccountsDashboard } from "@/lib/live-calc";
 import {
   CustomBadge,
   CustomButton,
@@ -77,6 +80,7 @@ export function AccountsClient({
   canViewReports: boolean;
 }) {
   const { showToast } = useToast();
+  const { syncData, syncing, triggerSync } = useLiveSync();
   const [tab, setTab] = useState<AccountsTab>("overview");
   const [dashboard, setDashboard] = useState(initialDashboard);
   const [groups, setGroups] = useState(initialGroups);
@@ -84,6 +88,19 @@ export function AccountsClient({
   const [vouchers, setVouchers] = useState(initialDashboard.recentVouchers);
   const [expenses, setExpenses] = useState<Array<Record<string, unknown>>>([]);
   const [costCentres, setCostCentres] = useState<Array<Record<string, unknown>>>([]);
+
+  useEffect(() => {
+    if (!syncData) return;
+    const liveDash = computeLiveAccountsDashboard(syncData);
+    setDashboard(liveDash);
+    if (syncData.accounts) {
+      setGroups(syncData.accounts.groups);
+      setLedgers(syncData.accounts.ledgers);
+      setVouchers(syncData.accounts.dashboard.recentVouchers);
+      setExpenses(syncData.accounts.expenses);
+      setCostCentres(syncData.accounts.costCentres);
+    }
+  }, [syncData]);
   const [recons, setRecons] = useState<Array<Record<string, unknown>>>([]);
   const [reports, setReports] = useState<{
     trialBalance: { rows: Array<Record<string, unknown>>; totalClosingDebit: number; totalClosingCredit: number; isBalanced: boolean };
@@ -199,6 +216,7 @@ export function AccountsClient({
       const r = await fetch("/api/accounts?mode=reports");
       if (r.ok) setReports(await r.json());
     }
+    notifyDataChanged("accounts_refresh");
   }
 
   async function createNewLedger() {
@@ -359,9 +377,19 @@ export function AccountsClient({
           title="Accounts"
           subtitle={`${businessName} • Manage your business finances, accounts, transactions and financial performance.`}
           actions={
-            canCreateVoucher ? (
-              <div className="flex flex-wrap gap-2">
-                <CustomButton
+            <div className="flex flex-wrap gap-2">
+              <CustomButton
+                size="sm"
+                variant="secondary"
+                onClick={() => void triggerSync()}
+                disabled={syncing}
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
+                {syncing ? "Syncing..." : "Live Sync"}
+              </CustomButton>
+              {canCreateVoucher && (
+                <>
+                  <CustomButton
                   size="sm"
                   variant="secondary"
                   onClick={() => {
@@ -387,8 +415,9 @@ export function AccountsClient({
                   <Plus className="h-3.5 w-3.5" />
                   New Voucher
                 </CustomButton>
-              </div>
-            ) : null
+              </>
+              )}
+            </div>
           }
         />
 

@@ -15,6 +15,7 @@ import {
   Truck,
 } from "lucide-react";
 import type { SessionContext } from "@/lib/auth";
+import { notifyDataChanged } from "@/components/app/live-sync-provider";
 import type { DateRangePreset } from "@/lib/dashboard-service";
 import { hasPermission } from "@/lib/permissions";
 import type {
@@ -173,6 +174,7 @@ export function PurchaseClient({
   useEffect(() => {
     const t = setTimeout(() => {
       refreshPurchases();
+      notifyDataChanged("purchase_saved");
     }, 180);
     return () => clearTimeout(t);
   }, [refreshPurchases]);
@@ -372,6 +374,7 @@ export function PurchaseClient({
         setPreviewId(json.purchaseId);
       }
       refreshPurchases();
+      notifyDataChanged("purchase_saved");
     } finally {
       setSubmitting(false);
     }

@@ -10,6 +10,7 @@ import { PlanSelectionModal } from "@/components/billing/plan-selection-modal";
 import { ToastProvider } from "@/components/ui/custom-modal";
 import { AppHeader } from "./app-header";
 import { AppSidebar } from "./app-sidebar";
+import { LiveSyncProvider } from "./live-sync-provider";
 
 export function AppLayout({
   session,
@@ -36,7 +37,8 @@ export function AppLayout({
 
   return (
     <ToastProvider>
-      <div className="min-h-screen flex bg-[#F7F8FA] text-[#172033]">
+      <LiveSyncProvider businessId={session.activeBusiness.id}>
+        <div className="min-h-screen flex bg-[#F7F8FA] text-[#172033]">
         <AppSidebar
           session={session}
           collapsed={collapsed}
@@ -87,6 +89,7 @@ export function AppLayout({
         userName={session.user.name}
         forceSelection={subscription.needsPlanSelection}
       />
+      </LiveSyncProvider>
     </ToastProvider>
   );
 }

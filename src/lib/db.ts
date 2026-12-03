@@ -4,9 +4,11 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
-const DATA_DIR = process.env.VERCEL
-  ? path.join(os.tmpdir(), "mera-vyapar-data")
-  : path.join(process.cwd(), ".data");
+const DATA_DIR =
+  process.env.MERA_VYAPAR_DATA_DIR ||
+  (process.env.VERCEL
+    ? path.join(os.tmpdir(), "mera-vyapar-data")
+    : path.join(process.cwd(), ".data"));
 const DB_PATH = path.join(DATA_DIR, "mera-vyapar.db");
 
 declare global {

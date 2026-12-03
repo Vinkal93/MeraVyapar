@@ -38,8 +38,14 @@ import {
 } from "@/components/ui/primitives";
 import { ChartCard, StatCard } from "@/components/ui/stat-card";
 import { BusinessCalendar } from "./business-calendar";
+import { useLiveSync } from "./live-sync-provider";
 import { QuickActionModals, type QuickActionType } from "./quick-action-modals";
 import { SalesOverviewChart } from "./sales-overview-chart";
+import {
+  computeLiveDashboardSummary,
+  computeLiveRecentActivity,
+  computeLiveSalesChart,
+} from "@/lib/live-calc";
 
 interface DashboardPayload {
   topMetrics: DashboardSummaryResult;
@@ -66,6 +72,7 @@ export function DashboardClient({
   initialData: DashboardPayload;
 }) {
   const router = useRouter();
+  const { syncData, triggerSync } = useLiveSync();
   const [data, setData] = useState<DashboardPayload>(initialData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +85,20 @@ export function DashboardClient({
   const [customEnd, setCustomEnd] = useState(() =>
     new Date().toISOString().slice(0, 10)
   );
+
+  // Instant realtime client-side recalculation from synced transactions & stock
+  useEffect(() => {
+    if (!syncData) return;
+    setData((prev) => ({
+      ...prev,
+      topMetrics: computeLiveDashboardSummary(syncData, chartRange, customStart, customEnd),
+      salesOverview: {
+        points: computeLiveSalesChart(syncData, chartRange, customStart, customEnd),
+      },
+      businessSummary: computeLiveDashboardSummary(syncData, summaryRange, customStart, customEnd),
+      recentActivity: computeLiveRecentActivity(syncData),
+    }));
+  }, [syncData, chartRange, summaryRange, customStart, customEnd]);
 
   const now = new Date();
   const [calYear, setCalYear] = useState(now.getFullYear());
@@ -107,10 +128,11 @@ export function DashboardClient({
           startDate: nextStart,
           endDate: nextEnd,
         });
-        const res = await fetch(`/api/dashboard?${params.toString()}`);
+        const res = await fetch(`/api/dashboard?${params.toString()}`, { cache: "no-store" });
         if (!res.ok) throw new Error("Failed to load dashboard metrics.");
         const json = (await res.json()) as DashboardPayload;
         setData(json);
+        void triggerSync();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load data.");
       } finally {

@@ -86,27 +86,49 @@ export async function POST(req: Request) {
   try {
     const body = (await req.json()) as CreateSaleInput & {
       productId?: string;
+      itemName?: string;
       quantity?: number;
+      unitPrice?: number;
+      gstRate?: number;
     };
+
+    const db = getDb();
+    const bizId = ctx.activeBusiness.id;
 
     // Support both full POS cart payload and quick-sale single-item payload
     let normalized: CreateSaleInput = body;
-    if (!Array.isArray(body.items) && body.productId) {
+    if (!Array.isArray(body.items) && (body.productId || body.itemName)) {
+      let itemName = body.itemName || "Product";
+      let unitPrice = Number(body.unitPrice ?? 0);
+      let gstRate = Number(body.gstRate ?? 0);
+
+      if (body.productId) {
+        const prod = db
+          .prepare("SELECT name, sale_price, COALESCE(gst_rate, 0) as gst_rate FROM products WHERE id = ? AND business_id = ?")
+          .get(body.productId, bizId) as { name: string; sale_price: number; gst_rate: number } | undefined;
+        if (prod) {
+          itemName = prod.name;
+          if (!body.unitPrice) unitPrice = Number(prod.sale_price || 0);
+          if (body.gstRate === undefined) gstRate = Number(prod.gst_rate || 0);
+        }
+      }
+
       normalized = {
         ...body,
         items: [
           {
             productId: body.productId,
-            name: "Product",
+            name: itemName,
             quantity: Number(body.quantity ?? 1),
-            unitPrice: 0,
+            unitPrice,
+            gstRate,
           },
         ],
       };
     }
 
     const result = createSalesInvoice(
-      ctx.activeBusiness.id,
+      bizId,
       ctx.user.id,
       ctx.user.name,
       normalized,

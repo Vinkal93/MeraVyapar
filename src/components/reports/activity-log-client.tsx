@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useLiveSync } from "@/components/app/live-sync-provider";
 import {
   Activity,
   Clock,
@@ -134,9 +135,23 @@ export function ActivityLogClient({
   initialStaffSummary: StaffActivityItem[];
   canViewStaff: boolean;
 }) {
+  const { syncData } = useLiveSync();
   const [summary, setSummary] = useState<AuditSummaryData>(initialSummary);
   const [logs, setLogs] = useState(initialLogs);
   const [staffSummary, setStaffSummary] = useState(initialStaffSummary);
+
+  useEffect(() => {
+    if (!syncData?.audit) return;
+    setSummary(syncData.audit.summary);
+    setLogs((prev) => ({
+      ...prev,
+      items: syncData.audit!.logs,
+      total: Math.max(prev.total, syncData.audit!.logs.length),
+    }));
+    if (syncData.audit.staffSummary) {
+      setStaffSummary(syncData.audit.staffSummary);
+    }
+  }, [syncData?.audit]);
   const [viewMode, setViewMode] = useState<"logs" | "staff">("logs");
 
   const [moduleFilter, setModuleFilter] = useState("all");

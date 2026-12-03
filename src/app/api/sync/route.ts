@@ -1,0 +1,114 @@
+import { NextResponse } from "next/server";
+import { assertPermission, getSessionContext } from "@/lib/auth";
+import {
+  getAccountsDashboard,
+  listAccountGroups,
+  listCostCentres,
+  listExpenses,
+  listLedgers,
+} from "@/lib/accounting-service";
+import { getAuditLogs, getAuditSummary, getStaffActivitySummary } from "@/lib/audit-service";
+import { getDb } from "@/lib/db";
+import { listAllTransactions } from "@/lib/transactions-service";
+
+export async function GET() {
+  const ctx = await getSessionContext();
+  if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const bizId = ctx.activeBusiness.id;
+  const db = getDb();
+
+  const transactions = listAllTransactions(bizId, { limit: 500 });
+
+  const sales = db
+    .prepare(
+      `SELECT id, invoice_no, customer_id, customer_name, invoice_date,
+              subtotal, tax_amount, discount_amount, total_amount, paid_amount, balance_due,
+              payment_method, payment_status, status, created_at
+       FROM sales_invoices
+       WHERE business_id = ? AND status != 'cancelled'
+       ORDER BY invoice_date DESC, created_at DESC LIMIT 500`
+    )
+    .all(bizId);
+
+  const purchases = db
+    .prepare(
+      `SELECT id, bill_no, supplier_id, supplier_name, bill_date,
+              subtotal, tax_amount, discount_amount, total_amount, paid_amount, balance_due,
+              payment_status, status, created_at
+       FROM purchase_invoices
+       WHERE business_id = ? AND status != 'cancelled'
+       ORDER BY bill_date DESC, created_at DESC LIMIT 500`
+    )
+    .all(bizId);
+
+  const products = db
+    .prepare(
+      `SELECT id, name, sku, category, sale_price, cost_price, stock_qty,
+              COALESCE(gst_rate, 0) as gst_rate, COALESCE(unit, 'pcs') as unit,
+              COALESCE(is_active, 1) as is_active
+       FROM products
+       WHERE business_id = ? AND COALESCE(is_active, 1) = 1
+       ORDER BY name ASC`
+    )
+    .all(bizId);
+
+  const customers = db
+    .prepare(
+      `SELECT id, customer_code, name, phone, email, customer_type, business_name,
+              gstin, category, state, balance, credit_limit, status, created_at
+       FROM customers
+       WHERE business_id = ?
+       ORDER BY created_at DESC`
+    )
+    .all(bizId);
+
+  const suppliers = db
+    .prepare(
+      `SELECT id, name, phone, email, gstin, address, state, balance, status, created_at
+       FROM suppliers
+       WHERE business_id = ?
+       ORDER BY created_at DESC`
+    )
+    .all(bizId);
+
+  const accounts = assertPermission(ctx, "accounts:view")
+    ? {
+        dashboard: getAccountsDashboard(bizId),
+        groups: listAccountGroups(bizId),
+        ledgers: listLedgers(bizId),
+        expenses: listExpenses(bizId),
+        costCentres: listCostCentres(bizId),
+      }
+    : null;
+
+  const audit = assertPermission(ctx, "audit:view")
+    ? {
+        summary: getAuditSummary(bizId),
+        logs: getAuditLogs(bizId, { pageSize: 40 }).items,
+        staffSummary: assertPermission(ctx, "audit:view_staff")
+          ? getStaffActivitySummary(bizId)
+          : [],
+      }
+    : null;
+
+  return NextResponse.json(
+    {
+      businessId: bizId,
+      syncedAt: new Date().toISOString(),
+      transactions,
+      sales,
+      purchases,
+      products,
+      customers,
+      suppliers,
+      accounts,
+      audit,
+    },
+    {
+      headers: {
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+      },
+    }
+  );
+}
