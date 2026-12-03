@@ -1259,6 +1259,7 @@ function initSchema(db: DatabaseSync) {
     { name: "enabled_payment_methods", def: "TEXT NOT NULL DEFAULT '[\"cash\",\"upi\",\"card\",\"bank_transfer\"]'" },
     { name: "round_off_enabled", def: "INTEGER NOT NULL DEFAULT 1" },
     { name: "gst_enabled", def: "INTEGER NOT NULL DEFAULT 1" },
+    { name: "favorite_payment_methods", def: "TEXT" },
     { name: "logo_url", def: "TEXT" },
     { name: "business_type", def: "TEXT NOT NULL DEFAULT 'retail'" },
     { name: "owner_name", def: "TEXT" },

@@ -38,6 +38,7 @@ import {
   LoadingSkeleton,
   PageContainer,
 } from "@/components/ui/primitives";
+import { notifyDataChanged, useLiveSync } from "@/components/app/live-sync-provider";
 import { ChartCard, StatCard } from "@/components/ui/stat-card";
 import { ImportProductsModal } from "./import-products-modal";
 import { InventoryMastersPanel } from "./inventory-masters-panel";
@@ -133,6 +134,7 @@ export function InventoryClient({
     hasPermission(role, "inventory:export") ||
     hasPermission(role, "inventory:manage");
 
+  const { syncData } = useLiveSync();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
   const masterTab =
@@ -202,7 +204,7 @@ export function InventoryClient({
     });
 
     try {
-      const res = await fetch(`/api/inventory?${params.toString()}`);
+      const res = await fetch(`/api/inventory?${params.toString()}`, { cache: "no-store" });
       if (!res.ok) throw new Error("Failed to load inventory data.");
       const json = (await res.json()) as InventoryInitialPayload;
       setData(json);
@@ -224,6 +226,12 @@ export function InventoryClient({
     customStart,
     customEnd,
   ]);
+
+  useEffect(() => {
+    if (syncData?.syncedAt) {
+      void fetchInventory();
+    }
+  }, [syncData?.syncedAt, fetchInventory]);
 
   useEffect(() => {
     let active = true;
@@ -276,6 +284,12 @@ export function InventoryClient({
     customStart,
     customEnd,
   ]);
+
+  useEffect(() => {
+    if (syncData?.syncedAt) {
+      void fetchInventory();
+    }
+  }, [syncData?.syncedAt, fetchInventory]);
 
   function toggleSelectAll() {
     if (selectedIds.length === data.items.length) {
@@ -1096,7 +1110,10 @@ export function InventoryClient({
         mode={formMode}
         product={formProduct}
         onClose={() => setFormOpen(false)}
-        onSuccess={fetchInventory}
+        onSuccess={() => {
+          notifyDataChanged("inventory_saved");
+          void fetchInventory();
+        }}
       />
 
       <StockAdjustmentModal
@@ -1104,7 +1121,10 @@ export function InventoryClient({
         open={adjustProduct !== null}
         product={adjustProduct}
         onClose={() => setAdjustProduct(null)}
-        onSuccess={fetchInventory}
+        onSuccess={() => {
+          notifyDataChanged("inventory_adjusted");
+          void fetchInventory();
+        }}
       />
 
       <ProductDetailDrawer
@@ -1118,7 +1138,10 @@ export function InventoryClient({
       <ImportProductsModal
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        onSuccess={fetchInventory}
+        onSuccess={() => {
+          notifyDataChanged("inventory_imported");
+          void fetchInventory();
+        }}
       />
 
       <ConfirmDialog

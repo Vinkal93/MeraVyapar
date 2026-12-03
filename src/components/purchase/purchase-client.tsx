@@ -15,7 +15,7 @@ import {
   Truck,
 } from "lucide-react";
 import type { SessionContext } from "@/lib/auth";
-import { notifyDataChanged } from "@/components/app/live-sync-provider";
+import { notifyDataChanged, useLiveSync } from "@/components/app/live-sync-provider";
 import type { DateRangePreset } from "@/lib/dashboard-service";
 import { hasPermission } from "@/lib/permissions";
 import type {
@@ -156,6 +156,8 @@ export function PurchaseClient({
 
   const idempotencyRef = useRef<string>("");
 
+  const { syncData } = useLiveSync();
+
   const refreshPurchases = useCallback(async () => {
     const params = new URLSearchParams({
       tab: activeTab,
@@ -164,7 +166,7 @@ export function PurchaseClient({
       page: String(page),
       pageSize: String(pageSize),
     });
-    const res = await fetch(`/api/purchases?${params.toString()}`);
+    const res = await fetch(`/api/purchases?${params.toString()}`, { cache: "no-store" });
     if (res.ok) {
       const json = (await res.json()) as PurchaseInitialPayload;
       setData(json);
@@ -173,11 +175,16 @@ export function PurchaseClient({
 
   useEffect(() => {
     const t = setTimeout(() => {
-      refreshPurchases();
-      notifyDataChanged("purchase_saved");
+      void refreshPurchases();
     }, 180);
     return () => clearTimeout(t);
   }, [refreshPurchases]);
+
+  useEffect(() => {
+    if (syncData?.syncedAt) {
+      void refreshPurchases();
+    }
+  }, [syncData?.syncedAt, refreshPurchases]);
 
   const billCalc = useMemo(
     () =>

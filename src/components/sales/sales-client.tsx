@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Banknote,
   Calendar,
+  ChevronDown,
   CreditCard,
   IndianRupee,
   Landmark,
@@ -41,6 +42,7 @@ import {
   PageContainer,
 } from "@/components/ui/primitives";
 import { StatCard } from "@/components/ui/stat-card";
+import { CustomerDetailDrawer } from "@/components/customers/customer-detail-drawer";
 import { InvoicePreviewModal } from "./invoice-preview-modal";
 import {
   AddCustomerQuickModal,
@@ -83,6 +85,7 @@ export interface SalesInitialPayload {
   }>;
   settings: {
     enabledPaymentMethods: string[];
+    favoritePaymentMethods?: string[];
     roundOffEnabled: boolean;
     allowNegativeStock: boolean;
     gstEnabled?: boolean;
@@ -165,6 +168,9 @@ export function SalesClient({
   const [previewInvoiceId, setPreviewInvoiceId] = useState<string | null>(null);
   const [paymentModalInv, setPaymentModalInv] = useState<TransactionRow | null>(null);
   const [cancelTargetInv, setCancelTargetInv] = useState<TransactionRow | null>(null);
+  const [pendingModalOpen, setPendingModalOpen] = useState(false);
+  const [morePayOpen, setMorePayOpen] = useState(false);
+  const [profileCustomerId, setProfileCustomerId] = useState<string | null>(null);
 
   const idempotencyRef = useRef<string>("");
   const productSearchRef = useRef<HTMLInputElement>(null);
@@ -475,6 +481,16 @@ export function SalesClient({
           changePct={data.summary.salesChangePct}
           tone="blue"
           icon={<ShoppingCart className="h-5 w-5" aria-hidden="true" />}
+          details={{
+            rows: data.transactions
+              .filter((t) => t.status === "confirmed")
+              .slice(0, 8)
+              .map((t) => ({
+                label: `${t.invoice_no} • ${t.customer_name}`,
+                value: `₹${Number(t.total_amount || 0).toLocaleString("en-IN")}`,
+                note: t.invoice_date,
+              })),
+          }}
         />
         <StatCard
           title="Total Bills"
@@ -482,6 +498,13 @@ export function SalesClient({
           changePct={data.summary.billsChangePct}
           tone="green"
           icon={<Receipt className="h-5 w-5" aria-hidden="true" />}
+          details={{
+            rows: [
+              { label: "Confirmed Bills", value: String(data.transactions.filter((t) => t.status === "confirmed").length) },
+              { label: "Paid Bills", value: String(data.transactions.filter((t) => t.payment_status === "paid").length) },
+              { label: "Pending / Partial Bills", value: String(data.transactions.filter((t) => Number(t.balance_due || 0) > 0).length) },
+            ],
+          }}
         />
         <StatCard
           title="Total Customers"
@@ -489,6 +512,12 @@ export function SalesClient({
           changePct={data.summary.customersChangePct}
           tone="purple"
           icon={<Users className="h-5 w-5" aria-hidden="true" />}
+          details={{
+            rows: data.customers.slice(0, 8).map((c) => ({
+              label: c.name,
+              value: c.phone || "No phone",
+            })),
+          }}
         />
         <StatCard
           title="Total Pending (Receivable)"
@@ -499,6 +528,7 @@ export function SalesClient({
           ).toLocaleString("en-IN")}`}
           tone="orange"
           icon={<IndianRupee className="h-5 w-5" aria-hidden="true" />}
+          onClick={() => setPendingModalOpen(true)}
         />
       </div>
 
@@ -1002,36 +1032,107 @@ export function SalesClient({
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2">
-              {(
-                [
-                  { id: "cash", label: "Cash", icon: Banknote },
-                  { id: "upi", label: "UPI", icon: Smartphone },
-                  { id: "card", label: "Card", icon: CreditCard },
-                  { id: "bank_transfer", label: "Bank Transfer", icon: Landmark },
-                ] as const
-              )
-                .filter((m) => data.settings.enabledPaymentMethods.includes(m.id))
-                .map((m) => {
-                  const Icon = m.icon;
-                  const active = paymentMethod === m.id;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setPaymentMethod(m.id)}
-                      className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-[12px] font-semibold transition-colors cursor-pointer ${
-                        active
-                          ? "border-[#172033] bg-[#172033] text-white"
-                          : "border-[#EAECF0] bg-white text-[#172033] hover:bg-[#F7F8FA]"
-                      }`}
-                    >
-                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{m.label}</span>
-                    </button>
-                  );
-                })}
-            </div>
+            {(() => {
+              const iconMap: Record<string, typeof Banknote> = {
+                cash: Banknote,
+                upi: Smartphone,
+                card: CreditCard,
+                bank_transfer: Landmark,
+              };
+              const labelMap: Record<string, string> = {
+                cash: "Cash",
+                upi: "UPI",
+                card: "Card",
+                bank_transfer: "Bank Transfer",
+              };
+              const formatLabel = (id: string) =>
+                labelMap[id] ||
+                id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+              const enabled = data.settings.enabledPaymentMethods;
+              const favList =
+                data.settings.favoritePaymentMethods &&
+                data.settings.favoritePaymentMethods.length > 0
+                  ? enabled.filter((id) =>
+                      data.settings.favoritePaymentMethods!.includes(id)
+                    )
+                  : enabled.slice(0, 4);
+              const visibleFavs = favList.length > 0 ? favList : enabled.slice(0, 4);
+              const moreList = enabled.filter((id) => !visibleFavs.includes(id));
+
+              return (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2">
+                    {visibleFavs.map((id) => {
+                      const Icon = iconMap[id] || CreditCard;
+                      const active = paymentMethod === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => {
+                            setPaymentMethod(id);
+                            setMorePayOpen(false);
+                          }}
+                          className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-[12px] font-semibold transition-colors cursor-pointer ${
+                            active
+                              ? "border-[#172033] bg-[#172033] text-white"
+                              : "border-[#EAECF0] bg-white text-[#172033] hover:bg-[#F7F8FA]"
+                          }`}
+                        >
+                          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span className="truncate">{formatLabel(id)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {moreList.length > 0 && (
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setMorePayOpen((o) => !o)}
+                        className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-[12px] font-semibold transition cursor-pointer ${
+                          moreList.includes(paymentMethod)
+                            ? "border-[#172033] bg-[#172033] text-white"
+                            : "border-[#EAECF0] bg-[#F7F8FA] text-[#475467] hover:bg-[#EAECF0]/60"
+                        }`}
+                      >
+                        <span>
+                          {moreList.includes(paymentMethod)
+                            ? `Selected: ${formatLabel(paymentMethod)}`
+                            : `More Payment Modes (${moreList.length})`}
+                        </span>
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      </button>
+
+                      {morePayOpen && (
+                        <div className="absolute left-0 right-0 z-20 mt-1 rounded-xl border border-[#EAECF0] bg-white p-1.5 shadow-lg">
+                          {moreList.map((id) => (
+                            <button
+                              key={id}
+                              type="button"
+                              onClick={() => {
+                                setPaymentMethod(id);
+                                setMorePayOpen(false);
+                              }}
+                              className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[12px] font-medium cursor-pointer ${
+                                paymentMethod === id
+                                  ? "bg-[#EFF6FF] font-semibold text-[#3478F6]"
+                                  : "text-[#172033] hover:bg-[#F7F8FA]"
+                              }`}
+                            >
+                              <span>{formatLabel(id)}</span>
+                              {paymentMethod === id && <span>✓</span>}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div>
@@ -1286,8 +1387,10 @@ export function SalesClient({
       />
 
       <PaymentManageModal
+        key={`pm-${data.settings.enabledPaymentMethods.join(",")}-${(data.settings.favoritePaymentMethods ?? []).join(",")}`}
         open={managePayOpen}
         enabledMethods={data.settings.enabledPaymentMethods}
+        favoriteMethods={data.settings.favoritePaymentMethods}
         roundOffEnabled={data.settings.roundOffEnabled}
         onClose={() => setManagePayOpen(false)}
         onSaved={() => refreshSalesData()}
@@ -1329,6 +1432,119 @@ export function SalesClient({
         title="Cancel Invoice"
         message={`Cancel invoice ${cancelTargetInv?.invoice_no ?? ""}? This will reverse its stock deductions via a traceable ledger reversal.`}
         confirmLabel="Cancel Invoice"
+      />
+
+      {/* Pending Receivable Breakdown Popup (Click Customer Name -> Full Profile) */}
+      <CustomModal
+        open={pendingModalOpen}
+        onClose={() => setPendingModalOpen(false)}
+        title="Pending Receivable — Customer Breakdown"
+        subtitle="Click any customer name to open their full account, debt, payments & due dates"
+      >
+        <div className="space-y-3 max-h-[70vh] overflow-y-auto pr-1 text-[13px]">
+          {(() => {
+            const pendingBills = data.transactions.filter(
+              (t) => t.status === "confirmed" && Number(t.balance_due || 0) > 0
+            );
+            if (pendingBills.length === 0) {
+              return (
+                <p className="py-6 text-center text-[#667085]">
+                  No pending receivables! All confirmed bills are fully paid.
+                </p>
+              );
+            }
+            return (
+              <div className="overflow-x-auto rounded-xl border border-[#EAECF0]">
+                <table className="w-full text-left text-[12px]">
+                  <thead className="border-b border-[#EAECF0] bg-[#F7F8FA] text-[11px] font-semibold text-[#667085]">
+                    <tr>
+                      <th className="px-3 py-2">Customer Name</th>
+                      <th className="px-3 py-2">Invoice</th>
+                      <th className="px-3 py-2">Date</th>
+                      <th className="px-3 py-2 text-right">Pending (₹)</th>
+                      <th className="px-3 py-2 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#EAECF0]">
+                    {pendingBills.map((b) => {
+                      const matchedCust = data.customers.find(
+                        (c) => c.name.toLowerCase() === b.customer_name.toLowerCase()
+                      );
+                      return (
+                        <tr key={b.id} className="hover:bg-[#F9FAFB]">
+                          <td className="px-3 py-2.5">
+                            {matchedCust ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPendingModalOpen(false);
+                                  setProfileCustomerId(matchedCust.id);
+                                }}
+                                className="font-semibold text-[#3478F6] hover:underline text-left cursor-pointer"
+                              >
+                                {b.customer_name}
+                              </button>
+                            ) : (
+                              <span className="font-semibold text-[#172033]">
+                                {b.customer_name}
+                              </span>
+                            )}
+                            {b.customer_phone && (
+                              <p className="text-[11px] text-[#667085]">{b.customer_phone}</p>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 font-mono text-[11px] text-[#475467]">
+                            {b.invoice_no}
+                          </td>
+                          <td className="px-3 py-2.5 text-[#667085]">{b.invoice_date}</td>
+                          <td className="px-3 py-2.5 text-right font-bold text-[#EF4444]">
+                            ₹{Number(b.balance_due || 0).toLocaleString("en-IN")}
+                          </td>
+                          <td className="px-3 py-2.5 text-right">
+                            <CustomButton
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => {
+                                setPendingModalOpen(false);
+                                setPaymentModalInv(b);
+                              }}
+                            >
+                              Collect
+                            </CustomButton>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
+        </div>
+      </CustomModal>
+
+      {/* Full Customer Account Drawer */}
+      <CustomerDetailDrawer
+        key={`sales-cust-${profileCustomerId ?? "none"}`}
+        open={profileCustomerId !== null}
+        customerId={profileCustomerId}
+        initialTab="overview"
+        onClose={() => setProfileCustomerId(null)}
+        onEdit={() => setProfileCustomerId(null)}
+        onRecordPayment={() => {
+          const id = profileCustomerId;
+          setProfileCustomerId(null);
+          const cust = data.customers.find((c) => c.id === id);
+          if (cust) {
+            const pendingInv = data.transactions.find(
+              (t) =>
+                t.status === "confirmed" &&
+                Number(t.balance_due || 0) > 0 &&
+                t.customer_name.toLowerCase() === cust.name.toLowerCase()
+            );
+            if (pendingInv) setPaymentModalInv(pendingInv);
+          }
+        }}
       />
     </PageContainer>
   );

@@ -292,28 +292,66 @@ export function AddCustomerQuickModal({
   );
 }
 
+const BUILTIN_PAYMENT_LABELS: Record<string, string> = {
+  cash: "Cash (Cash Drawer)",
+  upi: "UPI (Manual / Reference)",
+  card: "Card Terminal",
+  bank_transfer: "Bank Transfer (NEFT / IMPS)",
+};
+
 export function PaymentManageModal({
   open,
   enabledMethods,
+  favoriteMethods = [],
   roundOffEnabled,
   onClose,
   onSaved,
 }: {
   open: boolean;
   enabledMethods: string[];
+  favoriteMethods?: string[];
   roundOffEnabled: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const { showToast } = useToast();
   const [methods, setMethods] = useState<string[]>(enabledMethods);
+  const [favorites, setFavorites] = useState<string[]>(
+    favoriteMethods.length > 0 ? favoriteMethods : enabledMethods.slice(0, 4)
+  );
+  const [customInput, setCustomInput] = useState("");
   const [roundOff, setRoundOff] = useState(roundOffEnabled);
   const [saving, setSaving] = useState(false);
 
+  const allKnownIds = Array.from(
+    new Set([...Object.keys(BUILTIN_PAYMENT_LABELS), ...methods])
+  );
+
   function toggleMethod(m: string) {
-    setMethods((prev) =>
+    setMethods((prev) => {
+      if (prev.includes(m)) {
+        setFavorites((f) => f.filter((x) => x !== m));
+        return prev.filter((x) => x !== m);
+      }
+      return [...prev, m];
+    });
+  }
+
+  function toggleFavorite(m: string) {
+    if (!methods.includes(m)) return;
+    setFavorites((prev) =>
       prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m]
     );
+  }
+
+  function handleAddCustom() {
+    const raw = customInput.trim();
+    if (!raw) return;
+    const id = raw.toLowerCase().replace(/\s+/g, "_");
+    if (!methods.includes(id)) {
+      setMethods((prev) => [...prev, id]);
+    }
+    setCustomInput("");
   }
 
   async function handleSave() {
@@ -328,6 +366,7 @@ export function PaymentManageModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           enabledPaymentMethods: methods,
+          favoritePaymentMethods: favorites.filter((f) => methods.includes(f)),
           roundOffEnabled: roundOff,
         }),
       });
@@ -346,29 +385,68 @@ export function PaymentManageModal({
   return (
     <CustomModal open={open} onClose={onClose} title="Manage Payment Settings">
       <div className="space-y-4">
-        <div className="space-y-2">
-          <p className="text-[12px] font-semibold text-[#172033]">
-            Enabled Payment Methods
-          </p>
-          {[
-            { id: "cash", label: "Cash (Cash Drawer)" },
-            { id: "upi", label: "UPI (Manual / Reference)" },
-            { id: "card", label: "Card Terminal" },
-            { id: "bank_transfer", label: "Bank Transfer (NEFT / IMPS)" },
-          ].map((m) => (
-            <label
-              key={m.id}
-              className="flex items-center gap-2.5 rounded-xl border border-[#EAECF0] px-3 py-2.5 text-[13px] cursor-pointer"
-            >
-              <input
-                type="checkbox"
-                checked={methods.includes(m.id)}
-                onChange={() => toggleMethod(m.id)}
-                className="h-4 w-4 rounded border-[#EAECF0]"
-              />
-              <span>{m.label}</span>
-            </label>
-          ))}
+        {/* Add Custom Payment Mode */}
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={customInput}
+            onChange={(e) => setCustomInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleAddCustom();
+              }
+            }}
+            placeholder="Add new mode (e.g. Cheque, GPay, Paytm, Credit)..."
+            className="h-9 flex-1 rounded-xl border border-[#EAECF0] px-3 text-[12px] outline-none focus:border-[#3478F6]"
+          />
+          <CustomButton type="button" size="sm" variant="secondary" onClick={handleAddCustom}>
+            + Add Mode
+          </CustomButton>
+        </div>
+
+        <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+          <div className="flex items-center justify-between text-[12px] font-semibold text-[#172033]">
+            <span>Enabled Payment Methods</span>
+            <span className="text-[11px] font-normal text-[#667085]">★ = Show on POS (else in More)</span>
+          </div>
+          {allKnownIds.map((id) => {
+            const enabled = methods.includes(id);
+            const isFav = favorites.includes(id);
+            const label =
+              BUILTIN_PAYMENT_LABELS[id] ||
+              id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+            return (
+              <div
+                key={id}
+                className="flex items-center justify-between gap-2 rounded-xl border border-[#EAECF0] px-3 py-2 text-[13px]"
+              >
+                <label className="flex flex-1 items-center gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={enabled}
+                    onChange={() => toggleMethod(id)}
+                    className="h-4 w-4 rounded border-[#EAECF0]"
+                  />
+                  <span>{label}</span>
+                </label>
+                {enabled && (
+                  <button
+                    type="button"
+                    onClick={() => toggleFavorite(id)}
+                    title={isFav ? "Remove from Favorites" : "Mark as Favorite (quick show)"}
+                    className={`rounded-lg px-2 py-1 text-[12px] font-semibold transition cursor-pointer ${
+                      isFav
+                        ? "bg-[#FFF7ED] text-[#F59E0B]"
+                        : "text-[#98A2B3] hover:bg-[#F7F8FA] hover:text-[#475467]"
+                    }`}
+                  >
+                    {isFav ? "★ Favorite" : "☆ More"}
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         <label className="flex items-center gap-2.5 text-[13px] font-medium cursor-pointer">

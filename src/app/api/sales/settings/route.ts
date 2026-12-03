@@ -14,12 +14,18 @@ export async function PATCH(req: Request) {
 
   const body = (await req.json()) as {
     enabledPaymentMethods?: string[];
+    favoritePaymentMethods?: string[];
     roundOffEnabled?: boolean;
   };
 
-  const validMethods = ["cash", "upi", "card", "bank_transfer"];
   const methods = Array.isArray(body.enabledPaymentMethods)
-    ? body.enabledPaymentMethods.filter((m) => validMethods.includes(m))
+    ? Array.from(
+        new Set(
+          body.enabledPaymentMethods
+            .map((m) => String(m).trim())
+            .filter((m) => m.length > 0 && m.length <= 40)
+        )
+      )
     : undefined;
 
   if (methods && methods.length === 0) {
@@ -29,11 +35,26 @@ export async function PATCH(req: Request) {
     );
   }
 
+  const favorites = Array.isArray(body.favoritePaymentMethods)
+    ? Array.from(
+        new Set(
+          body.favoritePaymentMethods
+            .map((m) => String(m).trim())
+            .filter((m) => m.length > 0 && (!methods || methods.includes(m)))
+        )
+      )
+    : undefined;
+
   const db = getDb();
   if (methods) {
     db.prepare(
       "UPDATE businesses SET enabled_payment_methods = ? WHERE id = ?"
     ).run(JSON.stringify(methods), ctx.activeBusiness.id);
+  }
+  if (favorites !== undefined) {
+    db.prepare(
+      "UPDATE businesses SET favorite_payment_methods = ? WHERE id = ?"
+    ).run(JSON.stringify(favorites), ctx.activeBusiness.id);
   }
   if (typeof body.roundOffEnabled === "boolean") {
     db.prepare(

@@ -18,7 +18,7 @@ import {
 } from "./inventory-service";
 import { calculateInvoiceTotals, roundMoney } from "./sales-calc";
 
-export type PaymentMethod = "cash" | "upi" | "card" | "bank_transfer";
+export type PaymentMethod = "cash" | "upi" | "card" | "bank_transfer" | (string & {});
 
 export interface SalesSummary {
   totalSales: number;

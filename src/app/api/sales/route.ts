@@ -47,18 +47,32 @@ export async function GET(req: Request) {
   const bizRow = db
     .prepare(
       `SELECT COALESCE(enabled_payment_methods, '["cash","upi","card","bank_transfer"]') as methods,
+              favorite_payment_methods as fav_methods,
               COALESCE(round_off_enabled, 1) as round_off_enabled,
               COALESCE(allow_negative_stock, 0) as allow_negative_stock,
               COALESCE(gst_enabled, 1) as gst_enabled
        FROM businesses WHERE id = ?`
     )
     .get(bizId) as
-    | { methods: string; round_off_enabled: number; allow_negative_stock: number; gst_enabled: number }
+    | {
+        methods: string;
+        fav_methods: string | null;
+        round_off_enabled: number;
+        allow_negative_stock: number;
+        gst_enabled: number;
+      }
     | undefined;
 
   let enabledPaymentMethods = ["cash", "upi", "card", "bank_transfer"];
   try {
     if (bizRow?.methods) enabledPaymentMethods = JSON.parse(bizRow.methods);
+  } catch {
+    // keep default
+  }
+
+  let favoritePaymentMethods: string[] = enabledPaymentMethods.slice(0, 4);
+  try {
+    if (bizRow?.fav_methods) favoritePaymentMethods = JSON.parse(bizRow.fav_methods);
   } catch {
     // keep default
   }
@@ -71,6 +85,7 @@ export async function GET(req: Request) {
     customers,
     settings: {
       enabledPaymentMethods,
+      favoritePaymentMethods,
       roundOffEnabled: Boolean(bizRow?.round_off_enabled ?? 1),
       allowNegativeStock: Boolean(bizRow?.allow_negative_stock ?? 0),
       gstEnabled: Boolean(bizRow?.gst_enabled ?? 1),

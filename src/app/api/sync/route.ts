@@ -18,7 +18,7 @@ export async function GET() {
   const bizId = ctx.activeBusiness.id;
   const db = getDb();
 
-  const transactions = listAllTransactions(bizId, { limit: 500 });
+  const transactions = listAllTransactions(bizId, { limit: 200 });
 
   const sales = db
     .prepare(
@@ -27,7 +27,7 @@ export async function GET() {
               payment_method, payment_status, status, created_at
        FROM sales_invoices
        WHERE business_id = ? AND status != 'cancelled'
-       ORDER BY invoice_date DESC, created_at DESC LIMIT 500`
+       ORDER BY invoice_date DESC, created_at DESC LIMIT 200`
     )
     .all(bizId);
 
@@ -38,7 +38,7 @@ export async function GET() {
               payment_status, status, created_at
        FROM purchase_invoices
        WHERE business_id = ? AND status != 'cancelled'
-       ORDER BY bill_date DESC, created_at DESC LIMIT 500`
+       ORDER BY bill_date DESC, created_at DESC LIMIT 200`
     )
     .all(bizId);
 
