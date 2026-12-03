@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { ArrowLeft } from "lucide-react";
 import { PortalAuthSelector } from "@/components/auth/portal-auth-selector";
 import { BrandLogo } from "@/components/brand-logo";
@@ -15,6 +16,7 @@ export const metadata: Metadata = {
 };
 
 async function RedirectIfAuthenticated() {
+  await connection();
   const session = await getSessionContext();
   if (session) redirect("/dashboard");
   return null;

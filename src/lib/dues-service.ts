@@ -244,6 +244,6 @@ export function getDuesAndDefaulters(businessId: string): {
   return {
     summary,
     items,
-    business: biz ?? null,
+    business: biz ? { ...biz } : null,
   };
 }

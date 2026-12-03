@@ -30,6 +30,7 @@ export function getBusinessProfile(businessId: string) {
       `SELECT id, name, gstin, plan, currency, allow_negative_stock,
               invoice_prefix, next_invoice_seq, purchase_prefix, next_purchase_seq,
               address, phone, email, enabled_payment_methods, round_off_enabled,
+              COALESCE(gst_enabled, 1) as gst_enabled,
               logo_url, business_type, owner_name, alt_phone, city, state,
               pincode, country, financial_year, description, website,
               updated_by, updated_at, created_at

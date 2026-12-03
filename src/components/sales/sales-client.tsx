@@ -1279,7 +1279,7 @@ export function SalesClient({
       />
 
       <RecordPaymentModal
-        key={paymentModalInv?.id ?? "none"}
+        key={`sale-pay-${paymentModalInv?.id ?? "none"}`}
         open={paymentModalInv !== null}
         invoice={paymentModalInv}
         onClose={() => setPaymentModalInv(null)}
@@ -1287,7 +1287,7 @@ export function SalesClient({
       />
 
       <InvoicePreviewModal
-        key={previewInvoiceId ?? "none"}
+        key={`sale-inv-${previewInvoiceId ?? "none"}`}
         open={previewInvoiceId !== null}
         invoiceId={previewInvoiceId}
         onClose={() => setPreviewInvoiceId(null)}

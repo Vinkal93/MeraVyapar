@@ -1052,14 +1052,14 @@ export function PurchaseClient({
       />
 
       <PurchaseInvoiceModal
-        key={previewId ?? "none"}
+        key={`pur-inv-${previewId ?? "none"}`}
         open={previewId !== null}
         purchaseId={previewId}
         onClose={() => setPreviewId(null)}
       />
 
       <PurchasePaymentModal
-        key={payBill?.id ?? "none"}
+        key={`pur-pay-${payBill?.id ?? "none"}`}
         open={payBill !== null}
         bill={payBill}
         onClose={() => setPayBill(null)}
@@ -1067,7 +1067,7 @@ export function PurchaseClient({
       />
 
       <PurchaseReturnModal
-        key={returnBillId ?? "none"}
+        key={`pur-ret-${returnBillId ?? "none"}`}
         open={returnBillId !== null}
         purchaseId={returnBillId}
         onClose={() => setReturnBillId(null)}

@@ -136,7 +136,9 @@ export function InventoryClient({
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
   const masterTab =
-    tabParam === "groups" || tabParam === "units" ? tabParam : "items";
+    tabParam === "groups" || tabParam === "categories" || tabParam === "units"
+      ? tabParam
+      : "items";
 
   const [data, setData] = useState<InventoryInitialPayload>(initialData);
   const [loading, setLoading] = useState(false);
@@ -451,6 +453,16 @@ export function InventoryClient({
           Stock Groups
         </Link>
         <Link
+          href="/inventory?tab=categories"
+          className={`rounded-xl px-3.5 py-1.5 text-[12px] font-semibold ${
+            masterTab === "categories"
+              ? "bg-[#172033] text-white"
+              : "border border-[#EAECF0] bg-white text-[#667085]"
+          }`}
+        >
+          Stock Categories
+        </Link>
+        <Link
           href="/inventory?tab=units"
           className={`rounded-xl px-3.5 py-1.5 text-[12px] font-semibold ${
             masterTab === "units"
@@ -462,7 +474,7 @@ export function InventoryClient({
         </Link>
       </div>
 
-      {masterTab === "groups" || masterTab === "units" ? (
+      {masterTab === "groups" || masterTab === "categories" || masterTab === "units" ? (
         <InventoryMastersPanel mode={masterTab} />
       ) : (
         <>

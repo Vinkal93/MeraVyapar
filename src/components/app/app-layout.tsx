@@ -41,6 +41,7 @@ export function AppLayout({
         <div className="min-h-screen flex bg-[#F7F8FA] text-[#172033]">
         <AppSidebar
           session={session}
+          subscription={subscription}
           collapsed={collapsed}
           onToggleCollapse={() => setCollapsed((c) => !c)}
           mobileOpen={mobileOpen}

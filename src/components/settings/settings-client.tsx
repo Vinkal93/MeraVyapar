@@ -509,7 +509,7 @@ export function SettingsClient({
                     disabled={!canManage || saving}
                     onClick={() => {
                       const next = Number(prefs.gst_enabled ?? 1) ? 0 : 1;
-                      setPrefs({ ...prefs, gst_enabled: next });
+                      setPrefs((prev) => ({ ...prev, gst_enabled: next }));
                       void saveScope("preferences", { ...prefs, gst_enabled: next });
                     }}
                     className={`inline-flex h-9 items-center rounded-xl px-4 text-[12px] font-semibold transition cursor-pointer ${

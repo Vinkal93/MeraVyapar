@@ -871,6 +871,16 @@ function initSchema(db: DatabaseSync) {
     );
     CREATE UNIQUE INDEX IF NOT EXISTS idx_stock_groups_biz ON stock_groups(business_id, name);
 
+    CREATE TABLE IF NOT EXISTS stock_categories (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      description TEXT,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_stock_categories_biz ON stock_categories(business_id, name);
+
     CREATE TABLE IF NOT EXISTS warehouses (
       id TEXT PRIMARY KEY,
       company_business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
