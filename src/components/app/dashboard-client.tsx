@@ -1,16 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   BarChart3,
+  BookOpen,
   Clock,
+  Landmark,
   Package,
   PieChart,
   Plus,
   Receipt,
+  Scale,
   ShoppingBag,
   ShoppingCart,
   Tag,
@@ -30,7 +33,10 @@ import type {
 } from "@/lib/dashboard-service";
 import { hasPermission } from "@/lib/permissions";
 import { CustomDropdown, type DropdownOption } from "@/components/ui/custom-dropdown";
+import { CustomModal } from "@/components/ui/custom-modal";
 import {
+  CustomBadge,
+  CustomButton,
   EmptyState,
   ErrorState,
   LoadingSkeleton,
@@ -42,6 +48,7 @@ import { useLiveSync } from "./live-sync-provider";
 import { QuickActionModals, type QuickActionType } from "./quick-action-modals";
 import { SalesOverviewChart } from "./sales-overview-chart";
 import {
+  computeLiveAccountsDashboard,
   computeLiveDashboardSummary,
   computeLiveRecentActivity,
   computeLiveSalesChart,
@@ -104,6 +111,11 @@ export function DashboardClient({
   const [calYear, setCalYear] = useState(now.getFullYear());
   const [calMonth, setCalMonth] = useState(now.getMonth());
   const [activeModal, setActiveModal] = useState<QuickActionType>(null);
+  const [assetsModalOpen, setAssetsModalOpen] = useState(false);
+  const [dayBookOpen, setDayBookOpen] = useState(false);
+  const [balanceSheetOpen, setBalanceSheetOpen] = useState(false);
+  const [dayBookDate, setDayBookDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [dayBookAllDates, setDayBookAllDates] = useState(false);
 
   const firstName = session.user.name.split(" ")[0] || session.user.name;
   const role = session.activeBusiness.role;
@@ -161,10 +173,74 @@ export function DashboardClient({
 
   const topMax = Math.max(1, ...data.topProducts.map((p) => p.totalSales));
 
+  const liveAccounts = useMemo(
+    () => (syncData ? computeLiveAccountsDashboard(syncData) : null),
+    [syncData]
+  );
+
+  const assetItems = useMemo(() => {
+    const products = syncData?.products ?? [];
+    return products
+      .map((p) => {
+        const qty = Math.max(0, Number(p.stock_qty || 0));
+        const unitPrice = Math.max(0, Number(p.cost_price || p.sale_price || 0));
+        const totalValue = Math.round(qty * unitPrice * 100) / 100;
+        return {
+          id: p.id,
+          name: p.name,
+          unit: p.unit || "pcs",
+          qty,
+          unitPrice,
+          salePrice: Number(p.sale_price || 0),
+          totalValue,
+        };
+      })
+      .sort((a, b) => b.totalValue - a.totalValue);
+  }, [syncData?.products]);
+
+  const stockAssetValue = useMemo(
+    () =>
+      Math.round(
+        (assetItems.length > 0
+          ? assetItems.reduce((s, i) => s + i.totalValue, 0)
+          : data.topMetrics.totalStockValue ?? 0) * 100
+      ) / 100,
+    [assetItems, data.topMetrics.totalStockValue]
+  );
+
+  const cashBalance = liveAccounts?.kpis.totalCashBalance ?? 0;
+  const bankBalance = liveAccounts?.kpis.totalBankBalance ?? 0;
+  const receivables = liveAccounts?.kpis.totalReceivables ?? 0;
+  const payables = liveAccounts?.kpis.totalPayables ?? 0;
+  const customerAdvances = liveAccounts?.kpis.totalCustomerAdvances ?? 0;
+  const totalAssetsValue = Math.round((stockAssetValue + cashBalance + bankBalance + receivables) * 100) / 100;
+
+  const dayBookEntries = useMemo(() => {
+    const txs = syncData?.transactions ?? [];
+    return dayBookAllDates ? txs : txs.filter((t) => t.date === dayBookDate);
+  }, [syncData?.transactions, dayBookAllDates, dayBookDate]);
+
+  const dayBookTotals = useMemo(() => {
+    let inflow = 0;
+    let outflow = 0;
+    for (const t of dayBookEntries) {
+      if (t.category === "sale" || t.category === "customer_payment" || t.type === "receipt") {
+        inflow += Number(t.amount || 0);
+      } else {
+        outflow += Number(t.amount || 0);
+      }
+    }
+    return {
+      inflow: Math.round(inflow * 100) / 100,
+      outflow: Math.round(outflow * 100) / 100,
+      net: Math.round((inflow - outflow) * 100) / 100,
+    };
+  }, [dayBookEntries]);
+
   return (
     <PageContainer>
-      {/* Welcome Section */}
-      <div className="mb-5 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+      {/* Welcome Section + Day Book & Balance Sheet Buttons */}
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <span
             className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FFF7ED] text-xl shadow-2xs"
@@ -183,6 +259,25 @@ export function DashboardClient({
               </span>
             </p>
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <CustomButton
+            variant="secondary"
+            size="sm"
+            onClick={() => setDayBookOpen(true)}
+          >
+            <BookOpen className="h-4 w-4 text-[#3478F6]" />
+            Day Book
+          </CustomButton>
+          <CustomButton
+            variant="secondary"
+            size="sm"
+            onClick={() => setBalanceSheetOpen(true)}
+          >
+            <Scale className="h-4 w-4 text-[#8B5CF6]" />
+            Balance Sheet
+          </CustomButton>
         </div>
       </div>
 
@@ -210,8 +305,6 @@ export function DashboardClient({
             icon={<ShoppingCart className="h-5 w-5" aria-hidden="true" />}
             sparkline={data.topMetrics.salesSparkline}
             details={{
-              source: "Confirmed sales invoices (net of sales returns)",
-              formula: "SUM(total_amount - return_amount) for confirmed invoices",
               rows: [
                 { label: "Total Sales (Current)", value: `₹${data.topMetrics.totalSales.toLocaleString("en-IN")}`, note: `${data.topMetrics.totalBills} confirmed bill(s)` },
                 ...(data.topMetrics.breakdowns?.sales || []),
@@ -226,8 +319,6 @@ export function DashboardClient({
             icon={<ShoppingBag className="h-5 w-5" aria-hidden="true" />}
             sparkline={data.topMetrics.purchaseSparkline}
             details={{
-              source: "Confirmed purchase bills (net of purchase returns)",
-              formula: "SUM(total_amount - return_amount) for confirmed purchases",
               rows: [
                 { label: "Total Purchases", value: `₹${data.topMetrics.totalPurchase.toLocaleString("en-IN")}` },
                 ...(data.topMetrics.breakdowns?.purchases || []),
@@ -246,32 +337,22 @@ export function DashboardClient({
             icon={<TrendingUp className="h-5 w-5" aria-hidden="true" />}
             sparkline={data.topMetrics.profitSparkline}
             details={{
-              source: "Ex-tax sales minus COGS & recorded expenses",
-              formula: "(Ex-Tax Sales - COGS) - Operating Expenses",
               rows: [
                 { label: "Ex-Tax Sales (Net)", value: `₹${Math.round(data.topMetrics.exTaxSales ?? 0).toLocaleString("en-IN")}` },
                 { label: "Cost of Goods Sold (COGS)", value: `- ₹${Math.round(data.topMetrics.totalCogs ?? 0).toLocaleString("en-IN")}` },
                 { label: "Operating Expenses", value: `- ₹${Math.round(data.topMetrics.totalExpenses ?? 0).toLocaleString("en-IN")}` },
-                { label: "Net Profit", value: `₹${data.topMetrics.netProfit.toLocaleString("en-IN")}`, note: data.topMetrics.profitProvisional ? "Provisional: some items lack cost price" : "Based on item cost prices" },
+                { label: "Net Profit", value: `₹${data.topMetrics.netProfit.toLocaleString("en-IN")}` },
               ],
             }}
           />
           <StatCard
-            title="Total Stock Items"
-            value={String(data.topMetrics.totalStockItems)}
-            subtext={`${data.topMetrics.totalStockUnits.toLocaleString("en-IN")} units • ₹${Math.round(data.topMetrics.totalStockValue ?? 0).toLocaleString("en-IN")} value`}
+            title="Total Assets"
+            value={`₹${totalAssetsValue.toLocaleString("en-IN")}`}
+            subtext={`${data.topMetrics.totalStockItems} items • ₹${stockAssetValue.toLocaleString("en-IN")} stock`}
             tone="orange"
-            icon={<Package className="h-5 w-5" aria-hidden="true" />}
+            icon={<Landmark className="h-5 w-5" aria-hidden="true" />}
             sparkline={data.topMetrics.stockSparkline}
-            details={{
-              source: "Active SKUs in Inventory master (SUM(stock_qty × cost_price))",
-              rows: [
-                { label: "Active SKUs", value: String(data.topMetrics.totalStockItems) },
-                { label: "Total Units in Stock", value: data.topMetrics.totalStockUnits.toLocaleString("en-IN") },
-                { label: "Total Stock Valuation", value: `₹${Math.round(data.topMetrics.totalStockValue ?? 0).toLocaleString("en-IN")}` },
-                ...(data.topMetrics.breakdowns?.stock || []),
-              ],
-            }}
+            onClick={() => setAssetsModalOpen(true)}
           />
         </div>
       )}
@@ -604,6 +685,234 @@ export function DashboardClient({
         onClose={() => setActiveModal(null)}
         onSuccess={() => refreshDashboard()}
       />
+
+      {/* Total Assets (Price-Wise) Popup */}
+      <CustomModal
+        open={assetsModalOpen}
+        onClose={() => setAssetsModalOpen(false)}
+        title="Total Assets — Price-Wise Breakdown"
+        subtitle={`${session.activeBusiness.name} • Live Stock, Cash/Bank & Receivable Valuation`}
+      >
+        <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1 text-[13px]">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <div className="rounded-xl border border-[#EAECF0] bg-[#F7F8FA] p-3">
+              <p className="text-[11px] text-[#667085]">Stock Assets</p>
+              <p className="font-bold text-[#172033]">₹{stockAssetValue.toLocaleString("en-IN")}</p>
+            </div>
+            <div className="rounded-xl border border-[#EAECF0] bg-[#F7F8FA] p-3">
+              <p className="text-[11px] text-[#667085]">Cash & Bank</p>
+              <p className="font-bold text-[#10B981]">₹{(cashBalance + bankBalance).toLocaleString("en-IN")}</p>
+            </div>
+            <div className="rounded-xl border border-[#EAECF0] bg-[#F7F8FA] p-3">
+              <p className="text-[11px] text-[#667085]">Receivables</p>
+              <p className="font-bold text-[#3478F6]">₹{receivables.toLocaleString("en-IN")}</p>
+            </div>
+            <div className="rounded-xl border border-[#F59E0B]/30 bg-[#FFF7ED] p-3">
+              <p className="text-[11px] text-[#B45309]">Total Assets</p>
+              <p className="font-extrabold text-[#172033]">₹{totalAssetsValue.toLocaleString("en-IN")}</p>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-[#EAECF0]">
+            <table className="w-full text-left text-[12px]">
+              <thead className="border-b border-[#EAECF0] bg-[#F7F8FA] text-[11px] font-semibold text-[#667085]">
+                <tr>
+                  <th className="px-3 py-2">Item Name</th>
+                  <th className="px-3 py-2 text-right">Stock Qty</th>
+                  <th className="px-3 py-2 text-right">Unit Price (₹)</th>
+                  <th className="px-3 py-2 text-right">Asset Value (₹)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EAECF0]">
+                {assetItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-3 py-6 text-center text-[#667085]">
+                      No stock items found. Add products or purchases to see price-wise assets.
+                    </td>
+                  </tr>
+                ) : (
+                  assetItems.map((item) => (
+                    <tr key={item.id}>
+                      <td className="px-3 py-2 font-medium text-[#172033]">{item.name}</td>
+                      <td className="px-3 py-2 text-right text-[#475467]">
+                        {item.qty} {item.unit}
+                      </td>
+                      <td className="px-3 py-2 text-right text-[#475467]">
+                        ₹{item.unitPrice.toLocaleString("en-IN")}
+                      </td>
+                      <td className="px-3 py-2 text-right font-bold text-[#172033]">
+                        ₹{item.totalValue.toLocaleString("en-IN")}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </CustomModal>
+
+      {/* Day Book Popup */}
+      <CustomModal
+        open={dayBookOpen}
+        onClose={() => setDayBookOpen(false)}
+        title="Day Book"
+        subtitle="Daily register of Sales, Purchases, Receipts, Payments & Expenses"
+      >
+        <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1 text-[13px]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <input
+                type="date"
+                disabled={dayBookAllDates}
+                value={dayBookDate}
+                onChange={(e) => setDayBookDate(e.target.value)}
+                className="h-9 rounded-xl border border-[#EAECF0] px-3 text-[12px]"
+              />
+              <label className="flex items-center gap-1.5 text-[12px] text-[#475467] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={dayBookAllDates}
+                  onChange={(e) => setDayBookAllDates(e.target.checked)}
+                />
+                Show All Dates
+              </label>
+            </div>
+            <div className="flex gap-3 text-[12px]">
+              <span className="font-semibold text-[#10B981]">
+                Inflow: ₹{dayBookTotals.inflow.toLocaleString("en-IN")}
+              </span>
+              <span className="font-semibold text-[#EF4444]">
+                Outflow: ₹{dayBookTotals.outflow.toLocaleString("en-IN")}
+              </span>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-[#EAECF0]">
+            <table className="w-full text-left text-[12px]">
+              <thead className="border-b border-[#EAECF0] bg-[#F7F8FA] text-[11px] font-semibold text-[#667085]">
+                <tr>
+                  <th className="px-3 py-2">Date</th>
+                  <th className="px-3 py-2">Ref No</th>
+                  <th className="px-3 py-2">Particulars</th>
+                  <th className="px-3 py-2">Type</th>
+                  <th className="px-3 py-2 text-right">Amount (₹)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EAECF0]">
+                {dayBookEntries.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-3 py-6 text-center text-[#667085]">
+                      No entries for this date. Toggle &quot;Show All Dates&quot; or create a transaction.
+                    </td>
+                  </tr>
+                ) : (
+                  dayBookEntries.map((t) => {
+                    const isInflow =
+                      t.category === "sale" ||
+                      t.category === "customer_payment" ||
+                      t.type === "receipt";
+                    return (
+                      <tr key={`${t.category}-${t.id}`}>
+                        <td className="px-3 py-2 text-[#667085]">{t.date}</td>
+                        <td className="px-3 py-2 font-mono text-[11px]">{t.referenceNo}</td>
+                        <td className="px-3 py-2 font-medium text-[#172033]">{t.partyOrTitle}</td>
+                        <td className="px-3 py-2">
+                          <CustomBadge tone={isInflow ? "green" : "blue"}>
+                            {t.type.replace("_", " ")}
+                          </CustomBadge>
+                        </td>
+                        <td
+                          className={`px-3 py-2 text-right font-bold ${
+                            isInflow ? "text-[#10B981]" : "text-[#EF4444]"
+                          }`}
+                        >
+                          {isInflow ? "+" : "-"}₹{t.amount.toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </CustomModal>
+
+      {/* Balance Sheet Popup */}
+      <CustomModal
+        open={balanceSheetOpen}
+        onClose={() => setBalanceSheetOpen(false)}
+        title="Balance Sheet"
+        subtitle={`${session.activeBusiness.name} • Live Financial Position`}
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 text-[13px]">
+          <div className="rounded-xl border border-[#EAECF0] bg-white p-4 space-y-2.5">
+            <h4 className="font-bold text-[#172033] border-b border-[#EAECF0] pb-2">
+              Assets
+            </h4>
+            <div className="flex justify-between text-[#475467]">
+              <span>Cash in Hand</span>
+              <span className="font-semibold">₹{cashBalance.toLocaleString("en-IN")}</span>
+            </div>
+            <div className="flex justify-between text-[#475467]">
+              <span>Bank Balances</span>
+              <span className="font-semibold">₹{bankBalance.toLocaleString("en-IN")}</span>
+            </div>
+            <div className="flex justify-between text-[#475467]">
+              <span>Stock / Inventory Value</span>
+              <span className="font-semibold">₹{stockAssetValue.toLocaleString("en-IN")}</span>
+            </div>
+            <div className="flex justify-between text-[#475467]">
+              <span>Customer Receivables (Due)</span>
+              <span className="font-semibold">₹{receivables.toLocaleString("en-IN")}</span>
+            </div>
+            <div className="flex justify-between border-t border-[#EAECF0] pt-2 font-extrabold text-[#172033]">
+              <span>Total Assets</span>
+              <span>₹{totalAssetsValue.toLocaleString("en-IN")}</span>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[#EAECF0] bg-white p-4 space-y-2.5">
+            <h4 className="font-bold text-[#172033] border-b border-[#EAECF0] pb-2">
+              Liabilities &amp; Equity
+            </h4>
+            <div className="flex justify-between text-[#475467]">
+              <span>Supplier Payables (Due)</span>
+              <span className="font-semibold">₹{payables.toLocaleString("en-IN")}</span>
+            </div>
+            <div className="flex justify-between text-[#475467]">
+              <span>Customer Advances</span>
+              <span className="font-semibold">₹{customerAdvances.toLocaleString("en-IN")}</span>
+            </div>
+            <div className="flex justify-between text-[#475467]">
+              <span>Net Profit / Retained Earnings</span>
+              <span className="font-semibold">
+                ₹{(liveAccounts?.kpis.netProfit ?? data.topMetrics.netProfit).toLocaleString("en-IN")}
+              </span>
+            </div>
+            <div className="flex justify-between text-[#475467]">
+              <span>Owner&apos;s Capital &amp; Balancing</span>
+              <span className="font-semibold">
+                ₹
+                {Math.max(
+                  0,
+                  Math.round(
+                    totalAssetsValue -
+                      payables -
+                      customerAdvances -
+                      (liveAccounts?.kpis.netProfit ?? data.topMetrics.netProfit)
+                  )
+                ).toLocaleString("en-IN")}
+              </span>
+            </div>
+            <div className="flex justify-between border-t border-[#EAECF0] pt-2 font-extrabold text-[#172033]">
+              <span>Total Liabilities &amp; Equity</span>
+              <span>₹{totalAssetsValue.toLocaleString("en-IN")}</span>
+            </div>
+          </div>
+        </div>
+      </CustomModal>
     </PageContainer>
   );
 }

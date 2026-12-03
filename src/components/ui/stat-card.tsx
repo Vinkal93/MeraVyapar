@@ -233,24 +233,6 @@ export function StatCard({
           {changePct !== undefined && <StatChangeIndicator changePct={changePct} />}
         </div>
 
-        {(details?.source || details?.formula) && (
-          <div className="space-y-2 rounded-xl border border-[#E3EEFF] bg-[#F4F8FF] p-3.5 text-[12px] text-[#175CD3]">
-            {details.source && (
-              <p className="flex items-start gap-2">
-                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>
-                  <strong>Data Source:</strong> {details.source}
-                </span>
-              </p>
-            )}
-            {details.formula && (
-              <p className="pl-5">
-                <strong>Formula:</strong> {details.formula}
-              </p>
-            )}
-          </div>
-        )}
-
         {details?.rows && details.rows.length > 0 ? (
           <div className="divide-y divide-[#EAECF0] rounded-xl border border-[#EAECF0] bg-white">
             {details.rows.map((r, i) => (

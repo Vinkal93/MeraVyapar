@@ -48,11 +48,12 @@ export async function GET(req: Request) {
     .prepare(
       `SELECT COALESCE(enabled_payment_methods, '["cash","upi","card","bank_transfer"]') as methods,
               COALESCE(round_off_enabled, 1) as round_off_enabled,
-              COALESCE(allow_negative_stock, 0) as allow_negative_stock
+              COALESCE(allow_negative_stock, 0) as allow_negative_stock,
+              COALESCE(gst_enabled, 1) as gst_enabled
        FROM businesses WHERE id = ?`
     )
     .get(bizId) as
-    | { methods: string; round_off_enabled: number; allow_negative_stock: number }
+    | { methods: string; round_off_enabled: number; allow_negative_stock: number; gst_enabled: number }
     | undefined;
 
   let enabledPaymentMethods = ["cash", "upi", "card", "bank_transfer"];
@@ -72,6 +73,7 @@ export async function GET(req: Request) {
       enabledPaymentMethods,
       roundOffEnabled: Boolean(bizRow?.round_off_enabled ?? 1),
       allowNegativeStock: Boolean(bizRow?.allow_negative_stock ?? 0),
+      gstEnabled: Boolean(bizRow?.gst_enabled ?? 1),
     },
   });
 }

@@ -93,7 +93,7 @@ export function LiveSyncProvider({
   const [syncing, setSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const inFlightRef = useRef<Promise<void> | null>(null);
-  const restoredOnceRef = useRef<boolean>(false);
+  const lastRestoreAtRef = useRef<number>(0);
   const lastReasonRef = useRef<string>("init");
 
   const triggerSync = useCallback(async () => {
@@ -105,16 +105,17 @@ export function LiveSyncProvider({
         if (res.ok) {
           let json = (await res.json()) as LiveSyncPayload;
 
-          // If server DB was wiped (e.g. serverless /tmp cold start) and we have a local snapshot, auto-restore!
+          // If server DB was wiped or hit a fresh serverless lambda (/tmp), auto-restore from local snapshot!
           const isIntentionalDelete = lastReasonRef.current.includes("delete");
+          const now = Date.now();
           if (
             !hasBusinessRecords(json) &&
-            !restoredOnceRef.current &&
-            !isIntentionalDelete
+            !isIntentionalDelete &&
+            now - lastRestoreAtRef.current > 2500
           ) {
             const snap = loadLocalSnapshot(businessId);
             if (snap) {
-              restoredOnceRef.current = true;
+              lastRestoreAtRef.current = now;
               const restoreRes = await fetch("/api/sync/restore", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },

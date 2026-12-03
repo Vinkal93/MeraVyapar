@@ -23,7 +23,7 @@ import {
   Users,
 } from "lucide-react";
 import type { SessionContext } from "@/lib/auth";
-import { notifyDataChanged } from "@/components/app/live-sync-provider";
+import { notifyDataChanged, useLiveSync } from "@/components/app/live-sync-provider";
 import type { DateRangePreset } from "@/lib/dashboard-service";
 import { hasPermission } from "@/lib/permissions";
 import { calculateInvoiceTotals, roundMoney } from "@/lib/sales-calc";
@@ -171,6 +171,8 @@ export function SalesClient({
   const customerSelectRef = useRef<HTMLDivElement>(null);
   const paymentAmountRef = useRef<HTMLInputElement>(null);
 
+  const { syncData } = useLiveSync();
+
   const refreshSalesData = useCallback(
     async (nextRange = datePreset, nextCat = activeCategory, nextQ = searchQuery) => {
       const params = new URLSearchParams({
@@ -178,7 +180,7 @@ export function SalesClient({
         category: nextCat,
         q: nextQ,
       });
-      const res = await fetch(`/api/sales?${params.toString()}`);
+      const res = await fetch(`/api/sales?${params.toString()}`, { cache: "no-store" });
       if (res.ok) {
         const json = (await res.json()) as SalesInitialPayload;
         setData(json);
@@ -186,6 +188,12 @@ export function SalesClient({
     },
     [datePreset, activeCategory, searchQuery]
   );
+
+  useEffect(() => {
+    if (syncData?.syncedAt) {
+      void refreshSalesData();
+    }
+  }, [syncData?.syncedAt, refreshSalesData]);
 
   // Debounced product search
   useEffect(() => {
@@ -483,9 +491,12 @@ export function SalesClient({
           icon={<Users className="h-5 w-5" aria-hidden="true" />}
         />
         <StatCard
-          title="Avg Bill Value"
-          value={`₹${data.summary.avgBillValue.toLocaleString("en-IN")}`}
-          changePct={data.summary.avgChangePct}
+          title="Total Pending (Receivable)"
+          value={`₹${roundMoney(
+            data.transactions
+              .filter((t) => t.status === "confirmed")
+              .reduce((sum, t) => sum + Math.max(0, Number(t.balance_due || 0)), 0)
+          ).toLocaleString("en-IN")}`}
           tone="orange"
           icon={<IndianRupee className="h-5 w-5" aria-hidden="true" />}
         />
@@ -658,8 +669,10 @@ export function SalesClient({
                                 <p className="text-[11px] text-[#667085]">
                                   {item.isCustom
                                     ? "Custom Item"
-                                    : item.description || item.unit}{" "}
-                                  • GST {item.gstRate}%
+                                    : item.description || item.unit}
+                                  {data.settings.gstEnabled !== false
+                                    ? ` • GST ${item.gstRate}%`
+                                    : ""}
                                 </p>
                               </td>
                               <td className="py-3 pr-3 text-[12px] text-[#667085]">
@@ -1142,22 +1155,24 @@ export function SalesClient({
                 />
               </div>
 
-              <div className="flex items-center justify-between text-[12px]">
-                <label className="flex items-center gap-1.5 text-[#667085] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={isInterstate}
-                    onChange={(e) => setIsInterstate(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-[#EAECF0]"
-                  />
-                  <span>Interstate (IGST)</span>
-                </label>
-                <span className="font-medium text-[#172033]">
-                  {isInterstate
-                    ? `IGST: ₹${billCalc.igstAmount.toLocaleString("en-IN")}`
-                    : `CGST ₹${billCalc.cgstAmount} + SGST ₹${billCalc.sgstAmount}`}
-                </span>
-              </div>
+              {data.settings.gstEnabled !== false && (
+                <div className="flex items-center justify-between text-[12px]">
+                  <label className="flex items-center gap-1.5 text-[#667085] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={isInterstate}
+                      onChange={(e) => setIsInterstate(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-[#EAECF0]"
+                    />
+                    <span>Interstate (IGST)</span>
+                  </label>
+                  <span className="font-medium text-[#172033]">
+                    {isInterstate
+                      ? `IGST: ₹${billCalc.igstAmount.toLocaleString("en-IN")}`
+                      : `CGST ₹${billCalc.cgstAmount} + SGST ₹${billCalc.sgstAmount}`}
+                  </span>
+                </div>
+              )}
 
               {billCalc.roundOff !== 0 && (
                 <div className="flex justify-between text-[12px] text-[#667085]">
