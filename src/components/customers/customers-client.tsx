@@ -64,7 +64,7 @@ export function CustomersClient({
   initialData: CustomersInitialPayload;
 }) {
   const { showToast } = useToast();
-  const { syncData } = useLiveSync();
+  const { syncData, mutateSyncData } = useLiveSync();
   const canManage = hasPermission(session.activeBusiness.role, "customers:manage");
 
   const [data, setData] = useState<CustomersInitialPayload>(initialData);
@@ -111,6 +111,27 @@ export function CustomersClient({
     if (res.ok) {
       const json = (await res.json()) as CustomersInitialPayload;
       setData(json);
+      if (json.items && json.items.length > 0) {
+        mutateSyncData((prev) => ({
+          ...prev,
+          customers: json.items.map((c) => ({
+            id: c.id,
+            customer_code: c.customer_code,
+            name: c.name,
+            phone: c.phone,
+            email: c.email,
+            customer_type: c.customer_type,
+            business_name: c.business_name,
+            gstin: c.gstin,
+            category: c.category,
+            state: c.state,
+            balance: c.balance,
+            credit_limit: c.credit_limit,
+            status: c.status,
+            created_at: new Date().toISOString(),
+          })),
+        }));
+      }
     }
   }, [activeTab, debouncedQ, typeFilter, stateFilter, sortValue, page, pageSize]);
 

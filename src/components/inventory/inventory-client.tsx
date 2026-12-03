@@ -134,7 +134,7 @@ export function InventoryClient({
     hasPermission(role, "inventory:export") ||
     hasPermission(role, "inventory:manage");
 
-  const { syncData } = useLiveSync();
+  const { syncData, mutateSyncData } = useLiveSync();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
   const masterTab =
@@ -209,6 +209,23 @@ export function InventoryClient({
       const json = (await res.json()) as InventoryInitialPayload;
       setData(json);
       setSelectedIds([]);
+      if (json.items && json.items.length > 0) {
+        mutateSyncData((prev) => ({
+          ...prev,
+          products: json.items.map((p) => ({
+            id: p.id,
+            name: p.name,
+            sku: p.sku,
+            category: p.category,
+            sale_price: p.sale_price,
+            cost_price: p.cost_price,
+            stock_qty: p.stock_qty,
+            gst_rate: p.gst_rate,
+            unit: p.unit,
+            is_active: p.is_active,
+          })),
+        }));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load inventory.");
     } finally {

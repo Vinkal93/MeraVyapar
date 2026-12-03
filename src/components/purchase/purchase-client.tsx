@@ -156,7 +156,7 @@ export function PurchaseClient({
 
   const idempotencyRef = useRef<string>("");
 
-  const { syncData } = useLiveSync();
+  const { syncData, mutateSyncData } = useLiveSync();
 
   const refreshPurchases = useCallback(async () => {
     const params = new URLSearchParams({
@@ -170,6 +170,23 @@ export function PurchaseClient({
     if (res.ok) {
       const json = (await res.json()) as PurchaseInitialPayload;
       setData(json);
+      if (json.items && json.items.length > 0) {
+        mutateSyncData((prev) => ({
+          ...prev,
+          products: json.products.map((p) => ({
+            id: p.id,
+            name: p.name,
+            sku: p.sku,
+            category: p.category,
+            sale_price: p.sale_price,
+            cost_price: Number((p as unknown as Record<string, unknown>).cost_price ?? p.sale_price ?? 0),
+            stock_qty: p.stock_qty,
+            gst_rate: p.gst_rate,
+            unit: p.unit,
+            is_active: 1,
+          })),
+        }));
+      }
     }
   }, [activeTab, searchQuery, datePreset, page, pageSize]);
 
