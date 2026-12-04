@@ -264,20 +264,25 @@ export async function ensureFirestoreHydrated(db: DatabaseSync): Promise<void> {
       const tableCols = new Map<string, string[]>();
       const allTableDocs = new Map<string, Array<Record<string, unknown>>>();
 
-      await Promise.all(
-        TABLE_SYNC_ORDER.map(async (table) => {
-          const snap = await fsDb.collection(table).get();
-          const docs = snap.docs.map((d) => ({ ...d.data() } as Record<string, unknown>));
-          allTableDocs.set(table, docs);
-          const cols = db
-            .prepare(`PRAGMA table_info(${table})`)
-            .all() as Array<{ name: string }>;
-          tableCols.set(
-            table,
-            cols.map((c) => c.name)
-          );
-        })
-      );
+      // Hydrate in bounded batches (10 collections at a time) to avoid gRPC/timeout spikes
+      const HYDRATE_CONCURRENCY = 10;
+      for (let i = 0; i < TABLE_SYNC_ORDER.length; i += HYDRATE_CONCURRENCY) {
+        const batchTables = TABLE_SYNC_ORDER.slice(i, i + HYDRATE_CONCURRENCY);
+        await Promise.all(
+          batchTables.map(async (table) => {
+            const snap = await fsDb.collection(table).get();
+            const docs = snap.docs.map((d) => ({ ...d.data() } as Record<string, unknown>));
+            allTableDocs.set(table, docs);
+            const cols = db
+              .prepare(`PRAGMA table_info(${table})`)
+              .all() as Array<{ name: string }>;
+            tableCols.set(
+              table,
+              cols.map((c) => c.name)
+            );
+          })
+        );
+      }
 
       db.exec("PRAGMA foreign_keys = OFF;");
       db.exec("BEGIN");

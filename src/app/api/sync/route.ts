@@ -12,8 +12,9 @@ import { getDb } from "@/lib/db";
 import { listAllTransactions } from "@/lib/transactions-service";
 
 export async function GET() {
-  const ctx = await getSessionContext();
-  if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  try {
+    const ctx = await getSessionContext();
+    if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const bizId = ctx.activeBusiness.id;
   const db = getDb();
@@ -138,4 +139,8 @@ export async function GET() {
       },
     }
   );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to sync workspace data.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
 }

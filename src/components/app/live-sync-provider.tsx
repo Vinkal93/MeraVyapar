@@ -120,7 +120,6 @@ export function LiveSyncProvider({
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const inFlightRef = useRef<Promise<void> | null>(null);
   const lastRestoreAtRef = useRef<number>(0);
-  const lastFocusSyncRef = useRef<number>(0);
   const lastReasonRef = useRef<string>("init");
   const activeBusinessRef = useRef<string>(businessId);
   activeBusinessRef.current = businessId;
@@ -215,17 +214,18 @@ export function LiveSyncProvider({
     [businessId, userEmail]
   );
 
-  // Clear previous tenant state immediately on businessId/userEmail change, then hydrate & sync
+  // Load once per businessId/userEmail when no valid cached snapshot exists;
+  // avoid re-fetching on every page navigation or window focus.
   useEffect(() => {
     inFlightRef.current = null;
     const cached = loadTenantSnapshot(userEmail, businessId);
     if (cached && cached.businessId === businessId) {
       setSyncData(cached);
       setLastSyncedAt(cached.syncedAt);
-    } else {
-      setSyncData(null);
-      setLastSyncedAt(null);
+      return;
     }
+    setSyncData(null);
+    setLastSyncedAt(null);
     void triggerSync();
   }, [businessId, userEmail, triggerSync]);
 
@@ -236,16 +236,8 @@ export function LiveSyncProvider({
       if (detail?.reason) lastReasonRef.current = detail.reason;
       void triggerSync();
     };
-    const onFocus = () => {
-      const now = Date.now();
-      if (now - lastFocusSyncRef.current > 10000) {
-        lastFocusSyncRef.current = now;
-        void triggerSync();
-      }
-    };
 
     window.addEventListener("mv:sync", onSyncEvent);
-    window.addEventListener("focus", onFocus);
 
     let channel: BroadcastChannel | null = null;
     try {
@@ -261,7 +253,6 @@ export function LiveSyncProvider({
 
     return () => {
       window.removeEventListener("mv:sync", onSyncEvent);
-      window.removeEventListener("focus", onFocus);
       channel?.close();
     };
   }, [businessId, triggerSync]);
