@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { createSession, hashPassword, setSessionCookie } from "@/lib/auth";
 import { initializeBusinessAccounting } from "@/lib/accounting-engine";
 import { recordAuditEvent } from "@/lib/audit-service";
-import { getDb } from "@/lib/db";
+import { getDb, hydrateDbFromFirestore } from "@/lib/db";
 import { verifyFirebaseIdToken } from "@/lib/firebase-admin";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
@@ -57,6 +57,7 @@ export async function POST(req: Request) {
       email.split("@")[0] ||
       "Business Owner";
 
+    await hydrateDbFromFirestore();
     const db = getDb();
     let user = db
       .prepare("SELECT id, name, email FROM users WHERE email = ?")

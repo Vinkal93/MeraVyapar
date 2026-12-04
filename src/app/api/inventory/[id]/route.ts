@@ -1,3 +1,4 @@
+import { withFirestoreFlush } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { assertPermission, getSessionContext } from "@/lib/auth";
 import {
@@ -36,6 +37,7 @@ export async function PATCH(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  return withFirestoreFlush(async () => {
   const ctx = await getSessionContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (
@@ -56,12 +58,14 @@ export async function PATCH(
       { status: 400 }
     );
   }
+  });
 }
 
 export async function DELETE(
   _req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  return withFirestoreFlush(async () => {
   const ctx = await getSessionContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (
@@ -86,4 +90,5 @@ export async function DELETE(
       { status: 400 }
     );
   }
+  });
 }

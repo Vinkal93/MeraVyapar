@@ -1,3 +1,4 @@
+import { withFirestoreFlush } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
 import { assertPermission, getSessionContext } from "@/lib/auth";
 import {
@@ -18,6 +19,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  return withFirestoreFlush(async () => {
   const ctx = await getSessionContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!assertPermission(ctx, "company:manage_branches")) {
@@ -57,9 +59,11 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
+  });
 }
 
 export async function PATCH(req: NextRequest) {
+  return withFirestoreFlush(async () => {
   const ctx = await getSessionContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!assertPermission(ctx, "company:manage_branches")) {
@@ -87,4 +91,5 @@ export async function PATCH(req: NextRequest) {
       { status: 400 }
     );
   }
+  });
 }

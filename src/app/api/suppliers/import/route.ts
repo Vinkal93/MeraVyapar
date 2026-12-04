@@ -1,3 +1,4 @@
+import { withFirestoreFlush } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { assertPermission, getSessionContext } from "@/lib/auth";
 import {
@@ -6,6 +7,7 @@ import {
 } from "@/lib/supplier-service";
 
 export async function POST(req: Request) {
+  return withFirestoreFlush(async () => {
   const ctx = await getSessionContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!assertPermission(ctx, "suppliers:manage")) {
@@ -46,5 +48,6 @@ export async function POST(req: Request) {
     importedRows: imported,
     failedRows: failures.length,
     failures,
+  });
   });
 }

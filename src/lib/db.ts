@@ -3,13 +3,19 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import {
+  ensureFirestoreHydrated,
+  extractMutatedTable,
+  flushFirestoreSync,
+  markTableDirty,
+} from "./firestore-sync";
 
 const DATA_DIR =
   process.env.MERA_VYAPAR_DATA_DIR ||
   (process.env.VERCEL
     ? path.join(os.tmpdir(), "mera-vyapar-data")
     : path.join(process.cwd(), ".data"));
-const DB_PATH = path.join(DATA_DIR, "mera-vyapar.db");
+export const DB_PATH = path.join(DATA_DIR, "mera-vyapar.db");
 
 declare global {
   var __mvDb: DatabaseSync | undefined;
@@ -1651,6 +1657,23 @@ function seedDemoData(db: DatabaseSync) {
   ).run("cal_2", bizId1, "Supplier Payment Due: Metro Tech", fmt(0), "payment");
 }
 
+function wrapDbForFirestoreSync(db: DatabaseSync): DatabaseSync {
+  const origPrepare = db.prepare.bind(db);
+  db.prepare = ((sql: string) => {
+    const stmt = origPrepare(sql);
+    const mutatedTable = extractMutatedTable(sql);
+    if (!mutatedTable) return stmt;
+    const origRun = stmt.run.bind(stmt);
+    stmt.run = ((...args: unknown[]) => {
+      const res = origRun(...(args as Parameters<typeof origRun>));
+      markTableDirty(mutatedTable, db);
+      return res;
+    }) as typeof stmt.run;
+    return stmt;
+  }) as typeof db.prepare;
+  return db;
+}
+
 export function getDb(): DatabaseSync {
   if (!globalThis.__mvDb) {
     if (!fs.existsSync(DATA_DIR)) {
@@ -1659,7 +1682,25 @@ export function getDb(): DatabaseSync {
     const db = new DatabaseSync(DB_PATH);
     initSchema(db);
     seedDemoData(db);
-    globalThis.__mvDb = db;
+    globalThis.__mvDb = wrapDbForFirestoreSync(db);
   }
   return globalThis.__mvDb;
+}
+
+export async function hydrateDbFromFirestore(): Promise<void> {
+  const db = getDb();
+  await ensureFirestoreHydrated(db);
+}
+
+export async function syncDbToFirestore(): Promise<number> {
+  const db = getDb();
+  return flushFirestoreSync(db);
+}
+
+export async function withFirestoreFlush<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } finally {
+    await syncDbToFirestore();
+  }
 }

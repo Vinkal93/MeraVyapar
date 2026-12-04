@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { assertPermission, getSessionContext } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { getDb, withFirestoreFlush } from "@/lib/db";
 
 export async function PATCH(req: Request) {
+  return withFirestoreFlush(async () => {
   const ctx = await getSessionContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (
@@ -63,4 +64,5 @@ export async function PATCH(req: Request) {
   }
 
   return NextResponse.json({ ok: true });
+  });
 }

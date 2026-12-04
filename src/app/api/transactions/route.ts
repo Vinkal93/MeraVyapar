@@ -1,3 +1,4 @@
+import { withFirestoreFlush } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
 import { assertPermission, getSessionContext } from "@/lib/auth";
 import {
@@ -33,6 +34,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  return withFirestoreFlush(async () => {
   const ctx = await getSessionContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (
@@ -80,4 +82,5 @@ export async function DELETE(req: NextRequest) {
       { status: 400 }
     );
   }
+  });
 }

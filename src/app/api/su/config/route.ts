@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { hydrateDbFromFirestore, syncDbToFirestore } from "@/lib/db";
 import {
   getRazorpayConfigForAdmin,
   getSuperAdminSession,
@@ -10,6 +11,7 @@ import {
 export async function GET() {
   const su = await getSuperAdminSession();
   if (!su) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  await hydrateDbFromFirestore();
 
   const razorpay = getRazorpayConfigForAdmin();
   const data = listPlatformBusinessesAndPayments();
@@ -23,6 +25,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const su = await getSuperAdminSession();
   if (!su) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  await hydrateDbFromFirestore();
 
   try {
     const body = (await req.json()) as {
@@ -39,6 +42,7 @@ export async function POST(req: NextRequest) {
         webhookSecret:
           body.webhookSecret !== undefined ? String(body.webhookSecret) : undefined,
       });
+      await syncDbToFirestore();
       return NextResponse.json({ success: true, razorpay });
     }
 

@@ -4,7 +4,7 @@ import {
   setSessionCookie,
   verifyPassword,
 } from "@/lib/auth";
-import { getDb } from "@/lib/db";
+import { getDb, hydrateDbFromFirestore } from "@/lib/db";
 import { recordAuditEvent } from "@/lib/audit-service";
 
 export async function POST(req: Request) {
@@ -20,6 +20,7 @@ export async function POST(req: Request) {
       );
     }
 
+    await hydrateDbFromFirestore();
     const db = getDb();
     const user = db
       .prepare("SELECT id, name, email, password_hash FROM users WHERE email = ?")

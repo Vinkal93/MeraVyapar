@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { initializeBusinessAccounting } from "./accounting-engine";
-import { getDb } from "./db";
+import { getDb, hydrateDbFromFirestore, syncDbToFirestore } from "./db";
 import {
   type BusinessRole,
   type Permission,
@@ -194,6 +194,7 @@ export async function setSessionCookie(sessionId: string, rememberMe = true) {
     cookieValue,
     buildSessionCookieOptions(isHttps, maxAge, origin)
   );
+  await syncDbToFirestore();
 }
 
 export async function clearSessionCookie() {
@@ -203,11 +204,13 @@ export async function clearSessionCookie() {
   if (sessionId) {
     const db = getDb();
     db.prepare("DELETE FROM sessions WHERE id = ?").run(sessionId);
+    await syncDbToFirestore();
   }
   cookieStore.delete(SESSION_COOKIE_NAME);
 }
 
 export async function getSessionContext(): Promise<SessionContext | null> {
+  await hydrateDbFromFirestore();
   const cookieStore = await cookies();
   const rawCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!rawCookie) return null;

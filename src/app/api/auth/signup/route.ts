@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { createSession, hashPassword, setSessionCookie } from "@/lib/auth";
 import { initializeBusinessAccounting } from "@/lib/accounting-engine";
 import { recordAuditEvent } from "@/lib/audit-service";
-import { getDb } from "@/lib/db";
+import { getDb, hydrateDbFromFirestore } from "@/lib/db";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(req: Request) {
@@ -55,6 +55,7 @@ export async function POST(req: Request) {
       );
     }
 
+    await hydrateDbFromFirestore();
     const db = getDb();
     const existing = db
       .prepare("SELECT id FROM users WHERE email = ?")

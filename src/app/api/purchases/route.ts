@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { assertPermission, getSessionContext } from "@/lib/auth";
 import type { DateRangePreset } from "@/lib/dashboard-service";
-import { getDb } from "@/lib/db";
+import { getDb, withFirestoreFlush } from "@/lib/db";
 import {
   createPurchase,
   getPurchaseBills,
@@ -69,6 +69,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  return withFirestoreFlush(async () => {
   const ctx = await getSessionContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!assertPermission(ctx, "purchase:create")) {
@@ -159,4 +160,5 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
+  });
 }

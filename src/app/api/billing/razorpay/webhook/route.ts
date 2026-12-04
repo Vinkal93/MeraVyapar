@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { hydrateDbFromFirestore, syncDbToFirestore } from "@/lib/db";
 import {
   handleRazorpayWebhook,
   RazorpayConfigError,
@@ -6,9 +7,11 @@ import {
 
 export async function POST(req: NextRequest) {
   try {
+    await hydrateDbFromFirestore();
     const signature = req.headers.get("x-razorpay-signature") || "";
     const rawBody = await req.text();
     const res = handleRazorpayWebhook(rawBody, signature);
+    await syncDbToFirestore();
     return NextResponse.json(res);
   } catch (err) {
     if (err instanceof RazorpayConfigError) {

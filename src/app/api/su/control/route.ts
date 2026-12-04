@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
+import { hydrateDbFromFirestore, syncDbToFirestore } from "@/lib/db";
 import {
   deleteSeoRedirect,
   saveSeoBlogPost,
@@ -31,6 +32,7 @@ import {
 export async function GET() {
   const su = await getSuperAdminSession();
   if (!su) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  await hydrateDbFromFirestore();
 
   return NextResponse.json(buildFullSuControlSnapshot(su.email));
 }
@@ -38,6 +40,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const su = await getSuperAdminSession();
   if (!su) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  await hydrateDbFromFirestore();
 
   try {
     const body = (await req.json()) as Record<string, unknown>;
@@ -58,6 +61,7 @@ export async function POST(req: NextRequest) {
           planSlug: body.planSlug ? String(body.planSlug) : undefined,
           days: body.days !== undefined ? Number(body.days) : undefined,
         });
+        await syncDbToFirestore();
         return NextResponse.json({
           success: true,
           created,
@@ -353,6 +357,7 @@ export async function POST(req: NextRequest) {
         );
     }
 
+    await syncDbToFirestore();
     return NextResponse.json({
       success: true,
       snapshot: buildFullSuControlSnapshot(su.email),

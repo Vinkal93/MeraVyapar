@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { setSessionCookie } from "@/lib/auth";
+import { hydrateDbFromFirestore } from "@/lib/db";
 import {
   authenticateCompanyAdmin,
   authenticateCompanyShop,
@@ -19,6 +20,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = (await req.json()) as Record<string, unknown>;
+    await hydrateDbFromFirestore();
     const action = String(body.action || "");
     const rememberMe = Boolean(body.rememberMe);
 
