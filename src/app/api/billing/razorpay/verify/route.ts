@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionContext } from "@/lib/auth";
+import { assertPermission, getSessionContext } from "@/lib/auth";
 import {
   completeRazorpayPayment,
   RazorpayConfigError,
@@ -9,6 +9,9 @@ import {
 export async function POST(req: NextRequest) {
   const ctx = await getSessionContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!assertPermission(ctx, "settings:manage_billing")) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   try {
     const body = (await req.json()) as {

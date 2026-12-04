@@ -11,9 +11,10 @@ export async function GET() {
   }
 
   const db = getDb();
+  const includeCost = assertPermission(ctx, "inventory:view_cost");
   const products = db
     .prepare(
-      `SELECT id, name, sku, unit, sale_price, cost_price, gst_rate, stock_qty, is_active, created_at
+      `SELECT id, name, sku, unit, sale_price, ${includeCost ? "cost_price" : "0 as cost_price"}, gst_rate, stock_qty, is_active, created_at
        FROM products
        WHERE business_id = ? AND is_active = 1
        ORDER BY created_at DESC`
@@ -26,7 +27,10 @@ export async function GET() {
 export async function POST(req: Request) {
   const ctx = await getSessionContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!assertPermission(ctx, "inventory:manage")) {
+  if (
+    !assertPermission(ctx, "inventory:create") &&
+    !assertPermission(ctx, "inventory:manage")
+  ) {
     return NextResponse.json({ error: "Permission denied." }, { status: 403 });
   }
 

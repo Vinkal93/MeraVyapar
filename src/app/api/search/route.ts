@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSessionContext } from "@/lib/auth";
+import { assertPermission, getSessionContext } from "@/lib/auth";
 import { globalSearch } from "@/lib/dashboard-service";
 
 export async function GET(req: Request) {
@@ -10,7 +10,23 @@ export async function GET(req: Request) {
 
   const { searchParams } = new URL(req.url);
   const q = searchParams.get("q") ?? "";
-  const groups = globalSearch(ctx.activeBusiness.id, q);
+  const allGroups = globalSearch(ctx.activeBusiness.id, q);
+  const groups = allGroups.filter((g) => {
+    switch (g.category) {
+      case "Products":
+        return assertPermission(ctx, "inventory:view");
+      case "Sales Invoices":
+        return assertPermission(ctx, "sales:view");
+      case "Purchase Bills":
+        return assertPermission(ctx, "purchase:view");
+      case "Customers":
+        return assertPermission(ctx, "customers:view");
+      case "Suppliers":
+        return assertPermission(ctx, "suppliers:view");
+      default:
+        return assertPermission(ctx, "dashboard:view");
+    }
+  });
 
   return NextResponse.json({ groups });
 }

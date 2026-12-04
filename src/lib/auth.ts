@@ -13,12 +13,36 @@ import {
 export const SESSION_COOKIE_NAME = "mv_session";
 const SESSION_DAYS = 7;
 
-function getSessionSigningSecret(): string {
-  return (
-    process.env.SESSION_SECRET ||
-    process.env.RAZORPAY_KEY_SECRET ||
-    "mv_session_hmac_fallback_secret_2026"
-  );
+declare global {
+  var __mvDevSessionSecret: string | undefined;
+}
+
+export function getSessionSigningSecret(): string {
+  const envSecret = process.env.SESSION_SECRET?.trim();
+  if (envSecret && envSecret.length >= 32) {
+    return envSecret;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "SESSION_SECRET environment variable is required (minimum 32 characters) in production."
+    );
+  }
+  if (!globalThis.__mvDevSessionSecret) {
+    globalThis.__mvDevSessionSecret = crypto.randomBytes(32).toString("hex");
+  }
+  return envSecret || globalThis.__mvDevSessionSecret;
+}
+
+export function buildSessionCookieOptions(isHttps: boolean, maxAgeSeconds: number, origin = "") {
+  const isLocalHttp =
+    origin.startsWith("http://localhost") || origin.startsWith("http://127.0.0.1");
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    path: "/",
+    secure: isHttps || (process.env.NODE_ENV === "production" && !isLocalHttp),
+    maxAge: maxAgeSeconds,
+  };
 }
 
 interface SignedSessionPayload {
@@ -33,7 +57,7 @@ interface SignedSessionPayload {
   exp: number;
 }
 
-function signSessionToken(payload: SignedSessionPayload): string {
+export function signSessionToken(payload: SignedSessionPayload): string {
   const b64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
   const sig = crypto
     .createHmac("sha256", getSessionSigningSecret())
@@ -42,7 +66,7 @@ function signSessionToken(payload: SignedSessionPayload): string {
   return `${payload.sid}.${b64}.${sig}`;
 }
 
-function verifySignedSessionToken(rawCookie: string): SignedSessionPayload | null {
+export function verifySignedSessionToken(rawCookie: string): SignedSessionPayload | null {
   const parts = rawCookie.split(".");
   if (parts.length !== 3) return null;
   const [sid, b64, sig] = parts;
@@ -130,18 +154,17 @@ export async function setSessionCookie(sessionId: string, rememberMe = true) {
   const isHttps = proto === "https" || origin.startsWith("https://");
   const maxAge = rememberMe ? 30 * 24 * 60 * 60 : SESSION_DAYS * 24 * 60 * 60;
 
-  let cookieValue = sessionId;
   const db = getDb();
   const row = db
     .prepare(
       `SELECT s.id as sid, s.user_id as uid, u.name as un, u.email as ue,
               s.active_business_id as bid, b.name as bn,
               COALESCE(b.currency, 'INR') as cur,
-              COALESCE(m.role, 'owner') as role
+              m.role as role
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        JOIN businesses b ON b.id = s.active_business_id
-       LEFT JOIN business_members m ON m.business_id = b.id AND m.user_id = u.id
+       JOIN business_members m ON m.business_id = b.id AND m.user_id = u.id AND COALESCE(m.is_active, 1) = 1
        WHERE s.id = ?`
     )
     .get(sessionId) as
@@ -157,20 +180,20 @@ export async function setSessionCookie(sessionId: string, rememberMe = true) {
       }
     | undefined;
 
-  if (row) {
-    cookieValue = signSessionToken({
-      ...row,
-      exp: Date.now() + maxAge * 1000,
-    });
+  if (!row) {
+    throw new Error("Cannot issue session cookie for inactive or non-existent membership.");
   }
 
-  cookieStore.set(SESSION_COOKIE_NAME, cookieValue, {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    secure: isHttps,
-    maxAge,
+  const cookieValue = signSessionToken({
+    ...row,
+    exp: Date.now() + maxAge * 1000,
   });
+
+  cookieStore.set(
+    SESSION_COOKIE_NAME,
+    cookieValue,
+    buildSessionCookieOptions(isHttps, maxAge, origin)
+  );
 }
 
 export async function clearSessionCookie() {
@@ -189,7 +212,10 @@ export async function getSessionContext(): Promise<SessionContext | null> {
   const rawCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!rawCookie) return null;
 
-  const sessionId = rawCookie.split(".")[0];
+  const verified = verifySignedSessionToken(rawCookie);
+  if (!verified) return null;
+
+  const sessionId = verified.sid;
   const db = getDb();
   let row = db
     .prepare(
@@ -211,8 +237,19 @@ export async function getSessionContext(): Promise<SessionContext | null> {
     | undefined;
 
   if (!row) {
+    // Only allow cross-container hydration on ephemeral serverless environments (Vercel)
+    // when the user record does not yet exist in this container's SQLite file.
+    if (!process.env.VERCEL) return null;
     const verified = verifySignedSessionToken(rawCookie);
     if (!verified) return null;
+
+    const existingUser = db
+      .prepare("SELECT id FROM users WHERE id = ?")
+      .get(verified.uid);
+    if (existingUser) {
+      // User exists in this DB, so the session was explicitly deleted/revoked.
+      return null;
+    }
 
     // Cross-container sync for Vercel Serverless ephemeral SQLite
     db.prepare(
@@ -223,7 +260,7 @@ export async function getSessionContext(): Promise<SessionContext | null> {
     ).run(verified.bid, verified.bn, verified.cur || "INR");
     db.prepare(
       "INSERT OR IGNORE INTO business_members (id, business_id, user_id, role, is_active) VALUES (?, ?, ?, ?, 1)"
-    ).run(`mem_${verified.uid}_${verified.bid}`, verified.bid, verified.uid, verified.role || "owner");
+    ).run(`mem_${verified.uid}_${verified.bid}`, verified.bid, verified.uid, verified.role || "staff");
     initializeBusinessAccounting(db, verified.bid);
     const expIso = new Date(verified.exp).toISOString();
     db.prepare(
@@ -257,7 +294,10 @@ export async function getSessionContext(): Promise<SessionContext | null> {
               m.role
        FROM business_members m
        JOIN businesses b ON b.id = m.business_id
-       WHERE m.user_id = ? AND COALESCE(m.is_active, 1) = 1
+       LEFT JOIN company_branches cb ON cb.shop_business_id = b.id
+       WHERE m.user_id = ?
+         AND COALESCE(m.is_active, 1) = 1
+         AND (COALESCE(b.account_model, 'standalone') != 'company_shop' OR COALESCE(cb.status, 'inactive') = 'active')
        ORDER BY b.created_at ASC`
     )
     .all(row.user_id) as Array<{
@@ -276,20 +316,27 @@ export async function getSessionContext(): Promise<SessionContext | null> {
 
   if (memberships.length === 0) return null;
 
-  const businesses = memberships.map((b) => ({ ...b }));
+  const businesses = memberships.map((b) => Object.freeze({ ...b }));
   const activeBusiness =
     businesses.find((b) => b.id === row.active_business_id) ?? businesses[0];
 
-  return {
+  if (activeBusiness.id !== row.active_business_id) {
+    db.prepare("UPDATE sessions SET active_business_id = ? WHERE id = ?").run(
+      activeBusiness.id,
+      row.session_id
+    );
+  }
+
+  return Object.freeze({
     sessionId: row.session_id,
-    user: {
+    user: Object.freeze({
       id: row.user_id,
       name: row.user_name,
       email: row.user_email,
-    },
+    }),
     activeBusiness,
-    businesses,
-  };
+    businesses: Object.freeze(businesses) as BusinessSummaryInfo[],
+  });
 }
 
 export async function requireSession(): Promise<SessionContext> {
@@ -306,4 +353,28 @@ export function assertPermission(
   permission: Permission
 ): boolean {
   return hasPermission(ctx.activeBusiness.role, permission);
+}
+
+/**
+ * Centralized server-side tenant & permission resolution for API routes.
+ * Never trusts client-supplied businessId, shopId, or role.
+ */
+export async function resolveTenantAuth(
+  required?: Permission | Permission[]
+): Promise<
+  | { ok: true; ctx: SessionContext }
+  | { ok: false; status: 401 | 403; error: string }
+> {
+  const ctx = await getSessionContext();
+  if (!ctx) {
+    return { ok: false, status: 401, error: "Unauthorized" };
+  }
+  if (required) {
+    const perms = Array.isArray(required) ? required : [required];
+    const allowed = perms.some((p) => assertPermission(ctx, p));
+    if (!allowed) {
+      return { ok: false, status: 403, error: "Forbidden" };
+    }
+  }
+  return { ok: true, ctx };
 }

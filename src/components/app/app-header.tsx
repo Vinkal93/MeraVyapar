@@ -22,6 +22,7 @@ import type { SearchResultGroup } from "@/lib/dashboard-service";
 import { CustomAvatar } from "@/components/ui/primitives";
 import { CustomModal } from "@/components/ui/custom-modal";
 import { firebaseAuth } from "@/lib/firebase-client";
+import { clearAllTenantSnapshots } from "./live-sync-provider";
 
 interface NotificationItem {
   id: string;
@@ -167,6 +168,7 @@ export function AppHeader({
   }
 
   async function handleLogout() {
+    clearAllTenantSnapshots();
     await signOut(firebaseAuth).catch(() => {});
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");

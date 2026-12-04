@@ -120,7 +120,13 @@ export async function POST(req: Request) {
     } else {
       const memberships = db
         .prepare(
-          "SELECT business_id, COALESCE(is_active, 1) as is_active FROM business_members WHERE user_id = ? ORDER BY rowid ASC"
+          `SELECT m.business_id, COALESCE(m.is_active, 1) as is_active
+           FROM business_members m
+           JOIN businesses b ON b.id = m.business_id
+           LEFT JOIN company_branches cb ON cb.shop_business_id = b.id
+           WHERE m.user_id = ?
+             AND (COALESCE(b.account_model, 'standalone') != 'company_shop' OR COALESCE(cb.status, 'inactive') = 'active')
+           ORDER BY m.rowid ASC`
         )
         .all(user.id) as Array<{ business_id: string; is_active: number }>;
 

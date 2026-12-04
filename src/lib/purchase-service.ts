@@ -909,13 +909,13 @@ export function processPurchaseReturn(
     );
 
     db.prepare(
-      "UPDATE purchase_items SET returned_qty = returned_qty + ? WHERE id = ?"
-    ).run(returnQty, item.id);
+      "UPDATE purchase_items SET returned_qty = returned_qty + ? WHERE id = ? AND business_id = ?"
+    ).run(returnQty, item.id, businessId);
 
     const nextDue = roundMoney(Math.max(0, pur.balance_due - refundAmount));
     db.prepare(
-      "UPDATE purchase_invoices SET return_amount = return_amount + ?, balance_due = ?, updated_at = datetime('now') WHERE id = ?"
-    ).run(refundAmount, nextDue, purchaseId);
+      "UPDATE purchase_invoices SET return_amount = return_amount + ?, balance_due = ?, updated_at = datetime('now') WHERE id = ? AND business_id = ?"
+    ).run(refundAmount, nextDue, purchaseId, businessId);
 
     if (item.product_id) {
       applyStockMovement(db, {

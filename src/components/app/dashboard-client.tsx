@@ -95,7 +95,7 @@ export function DashboardClient({
 
   // Instant realtime client-side recalculation from synced transactions & stock
   useEffect(() => {
-    if (!syncData) return;
+    if (!syncData || syncData.businessId !== session.activeBusiness.id) return;
     setData((prev) => ({
       ...prev,
       topMetrics: computeLiveDashboardSummary(syncData, chartRange, customStart, customEnd),

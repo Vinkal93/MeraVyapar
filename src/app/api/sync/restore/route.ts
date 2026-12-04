@@ -1,15 +1,24 @@
 import { NextResponse } from "next/server";
-import { getSessionContext } from "@/lib/auth";
+import { assertPermission, getSessionContext } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import type { LiveSyncPayload } from "@/lib/live-calc";
 
 export async function POST(req: Request) {
   const ctx = await getSessionContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!assertPermission(ctx, "settings:manage_backup")) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   try {
     const body = (await req.json()) as Partial<LiveSyncPayload>;
     const bizId = ctx.activeBusiness.id;
+    if (body.businessId && body.businessId !== bizId) {
+      return NextResponse.json(
+        { error: "Cross-tenant restore payload rejected." },
+        { status: 403 }
+      );
+    }
     const db = getDb();
 
     let restoredCounts = {

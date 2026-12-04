@@ -18,59 +18,86 @@ export async function GET() {
   const bizId = ctx.activeBusiness.id;
   const db = getDb();
 
-  const transactions = listAllTransactions(bizId, { limit: 200 });
+  const canDashboard = assertPermission(ctx, "dashboard:view");
+  const canSales = assertPermission(ctx, "sales:view");
+  const canPurchase = assertPermission(ctx, "purchase:view");
+  const canInventory = assertPermission(ctx, "inventory:view");
+  const canViewCost = assertPermission(ctx, "inventory:view_cost");
+  const canCustomers = assertPermission(ctx, "customers:view");
+  const canSuppliers = assertPermission(ctx, "suppliers:view");
 
-  const sales = db
-    .prepare(
-      `SELECT id, invoice_no, customer_id, customer_name, invoice_date,
-              subtotal, tax_amount, discount_amount, total_amount, paid_amount, balance_due,
-              payment_method, payment_status, status, created_at
-       FROM sales_invoices
-       WHERE business_id = ? AND status != 'cancelled'
-       ORDER BY invoice_date DESC, created_at DESC LIMIT 200`
-    )
-    .all(bizId);
+  const transactions = canDashboard
+    ? listAllTransactions(bizId, { limit: 200 }).filter((t) => {
+        if (t.category === "sale" && !canSales) return false;
+        if (t.category === "purchase" && !canPurchase) return false;
+        if (t.category === "expense" && !assertPermission(ctx, "accounts:view")) return false;
+        return true;
+      })
+    : [];
 
-  const purchases = db
-    .prepare(
-      `SELECT id, bill_no, supplier_id, supplier_name, bill_date,
-              subtotal, tax_amount, discount_amount, total_amount, paid_amount, balance_due,
-              payment_status, status, created_at
-       FROM purchase_invoices
-       WHERE business_id = ? AND status != 'cancelled'
-       ORDER BY bill_date DESC, created_at DESC LIMIT 200`
-    )
-    .all(bizId);
+  const sales = canSales
+    ? db
+        .prepare(
+          `SELECT id, invoice_no, customer_id, customer_name, invoice_date,
+                  subtotal, tax_amount, discount_amount, total_amount, paid_amount, balance_due,
+                  payment_method, payment_status, status, created_at
+           FROM sales_invoices
+           WHERE business_id = ? AND status != 'cancelled'
+           ORDER BY invoice_date DESC, created_at DESC LIMIT 200`
+        )
+        .all(bizId)
+    : [];
 
-  const products = db
-    .prepare(
-      `SELECT id, name, sku, category, sale_price, cost_price, stock_qty,
-              COALESCE(gst_rate, 0) as gst_rate, COALESCE(unit, 'pcs') as unit,
-              COALESCE(is_active, 1) as is_active
-       FROM products
-       WHERE business_id = ? AND COALESCE(is_active, 1) = 1
-       ORDER BY name ASC`
-    )
-    .all(bizId);
+  const purchases = canPurchase
+    ? db
+        .prepare(
+          `SELECT id, bill_no, supplier_id, supplier_name, bill_date,
+                  subtotal, tax_amount, discount_amount, total_amount, paid_amount, balance_due,
+                  payment_status, status, created_at
+           FROM purchase_invoices
+           WHERE business_id = ? AND status != 'cancelled'
+           ORDER BY bill_date DESC, created_at DESC LIMIT 200`
+        )
+        .all(bizId)
+    : [];
 
-  const customers = db
-    .prepare(
-      `SELECT id, customer_code, name, phone, email, customer_type, business_name,
-              gstin, category, state, balance, credit_limit, status, created_at
-       FROM customers
-       WHERE business_id = ?
-       ORDER BY created_at DESC`
-    )
-    .all(bizId);
+  const products = canInventory
+    ? db
+        .prepare(
+          `SELECT id, name, sku, category, sale_price,
+                  ${canViewCost ? "cost_price" : "0 as cost_price"},
+                  stock_qty,
+                  COALESCE(gst_rate, 0) as gst_rate, COALESCE(unit, 'pcs') as unit,
+                  COALESCE(is_active, 1) as is_active
+           FROM products
+           WHERE business_id = ? AND COALESCE(is_active, 1) = 1
+           ORDER BY name ASC`
+        )
+        .all(bizId)
+    : [];
 
-  const suppliers = db
-    .prepare(
-      `SELECT id, name, phone, email, gstin, address, state, balance, status, created_at
-       FROM suppliers
-       WHERE business_id = ?
-       ORDER BY created_at DESC`
-    )
-    .all(bizId);
+  const customers = canCustomers
+    ? db
+        .prepare(
+          `SELECT id, customer_code, name, phone, email, customer_type, business_name,
+                  gstin, category, state, balance, credit_limit, status, created_at
+           FROM customers
+           WHERE business_id = ?
+           ORDER BY created_at DESC`
+        )
+        .all(bizId)
+    : [];
+
+  const suppliers = canSuppliers
+    ? db
+        .prepare(
+          `SELECT id, name, phone, email, gstin, address, state, balance, status, created_at
+           FROM suppliers
+           WHERE business_id = ?
+           ORDER BY created_at DESC`
+        )
+        .all(bizId)
+    : [];
 
   const accounts = assertPermission(ctx, "accounts:view")
     ? {

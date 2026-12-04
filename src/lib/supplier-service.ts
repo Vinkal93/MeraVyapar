@@ -771,8 +771,8 @@ export function recordSupplierPayment(
       const nextStatus = nextDue === 0 ? "paid" : "partially_paid";
 
       db.prepare(
-        "UPDATE purchase_invoices SET paid_amount = ?, balance_due = ?, payment_status = ?, updated_at = datetime('now') WHERE id = ?"
-      ).run(nextPaid, nextDue, nextStatus, pur.id);
+        "UPDATE purchase_invoices SET paid_amount = ?, balance_due = ?, payment_status = ?, updated_at = datetime('now') WHERE id = ? AND business_id = ?"
+      ).run(nextPaid, nextDue, nextStatus, pur.id, businessId);
 
       db.prepare(
         `INSERT INTO purchase_payments (

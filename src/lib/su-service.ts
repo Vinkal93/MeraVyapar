@@ -1,18 +1,27 @@
 import crypto from "node:crypto";
 import { cookies, headers } from "next/headers";
+import { buildSessionCookieOptions, getSessionSigningSecret } from "./auth";
 import { getDb } from "./db";
 
 const SU_SESSION_COOKIE = "mv_su_session";
 
 function getSuCredentials() {
+  const isProd = process.env.NODE_ENV === "production";
+  const email = process.env.SUPERADMIN_EMAIL?.trim().toLowerCase();
+  const password = process.env.SUPERADMIN_PASSWORD;
+  const pin = process.env.SUPERADMIN_SECRET_PIN;
+
+  if (isProd && (!email || !password || !pin)) {
+    throw new Error(
+      "SUPERADMIN_EMAIL, SUPERADMIN_PASSWORD, and SUPERADMIN_SECRET_PIN are required in production."
+    );
+  }
+
   return {
-    email: (process.env.SUPERADMIN_EMAIL || "vinkalp041@gmail.com").trim().toLowerCase(),
-    password: process.env.SUPERADMIN_PASSWORD || "Vinkal@123",
-    pin: process.env.SUPERADMIN_SECRET_PIN || "GLTPP2290D",
-    signingSecret:
-      process.env.SESSION_SECRET ||
-      process.env.RAZORPAY_KEY_SECRET ||
-      "mv_su_internal_signing_key_2026",
+    email: email || "vinkalp041@gmail.com",
+    password: password || "Vinkal@123",
+    pin: pin || "GLTPP2290D",
+    signingSecret: getSessionSigningSecret(),
   };
 }
 
@@ -96,13 +105,11 @@ export async function setSuperAdminCookie(sessionToken: string) {
   const origin = h.get("origin") || h.get("referer") || "";
   const isHttps = proto === "https" || origin.startsWith("https://");
 
-  cookieStore.set(SU_SESSION_COOKIE, sessionToken, {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    secure: isHttps,
-    maxAge: 12 * 60 * 60,
-  });
+  cookieStore.set(
+    SU_SESSION_COOKIE,
+    sessionToken,
+    buildSessionCookieOptions(isHttps, 12 * 60 * 60, origin)
+  );
 }
 
 export async function clearSuperAdminCookie() {

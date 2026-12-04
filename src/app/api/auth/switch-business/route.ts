@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getSessionContext } from "@/lib/auth";
+import { getSessionContext, setSessionCookie } from "@/lib/auth";
+import { recordAuditEvent } from "@/lib/audit-service";
 import { getDb } from "@/lib/db";
 
 export async function POST(req: Request) {
@@ -14,8 +15,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "businessId is required" }, { status: 400 });
   }
 
-  const allowed = ctx.businesses.some((b) => b.id === targetId);
-  if (!allowed) {
+  const targetBusiness = ctx.businesses.find((b) => b.id === targetId);
+  if (!targetBusiness) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -25,5 +26,20 @@ export async function POST(req: Request) {
     ctx.sessionId
   );
 
-  return NextResponse.json({ ok: true });
+  // Re-sign the session cookie with the new active business and role
+  await setSessionCookie(ctx.sessionId);
+
+  recordAuditEvent(db, {
+    businessId: targetId,
+    userId: ctx.user.id,
+    userName: ctx.user.name,
+    userRole: targetBusiness.role,
+    module: "security",
+    actionType: "Workspace Switched",
+    entityType: "session",
+    entityId: ctx.sessionId,
+    description: `${ctx.user.name} switched active workspace to ${targetBusiness.name}`,
+  });
+
+  return NextResponse.json({ ok: true, activeBusinessId: targetId });
 }

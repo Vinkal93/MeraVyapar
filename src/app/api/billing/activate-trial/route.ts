@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
-import { getSessionContext } from "@/lib/auth";
+import { assertPermission, getSessionContext } from "@/lib/auth";
 import { activateFreeTrial } from "@/lib/billing-service";
 
 export async function POST() {
   const ctx = await getSessionContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!assertPermission(ctx, "settings:manage_billing")) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   try {
     const subscription = activateFreeTrial(

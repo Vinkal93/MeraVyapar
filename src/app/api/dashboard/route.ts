@@ -56,12 +56,29 @@ export async function GET(req: Request) {
   const recentActivity = getRecentActivities(bizId, 8);
   const calendarEvents = getBusinessCalendarEvents(bizId, calYear, calMonth);
 
-  return NextResponse.json({
-    topMetrics,
-    salesOverview,
-    topProducts,
-    businessSummary,
-    recentActivity,
-    calendarEvents,
+  const canViewFinancial = assertPermission(ctx, "reports:financial");
+  const canViewCost = assertPermission(ctx, "inventory:view_cost");
+
+  const redactSummary = (s: ReturnType<typeof getDashboardSummary>) => ({
+    ...s,
+    netProfit: canViewFinancial ? s.netProfit : 0,
+    profitChangePct: canViewFinancial ? s.profitChangePct : null,
+    profitProvisional: canViewFinancial ? s.profitProvisional : false,
+    totalCogs: canViewFinancial ? s.totalCogs : 0,
+    totalExpenses: canViewFinancial ? s.totalExpenses : 0,
+    profitSparkline: canViewFinancial ? s.profitSparkline : [],
+    totalStockValue: canViewCost ? s.totalStockValue : 0,
   });
+
+  return NextResponse.json(
+    {
+      topMetrics: redactSummary(topMetrics),
+      salesOverview,
+      topProducts,
+      businessSummary: redactSummary(businessSummary),
+      recentActivity,
+      calendarEvents,
+    },
+    { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+  );
 }

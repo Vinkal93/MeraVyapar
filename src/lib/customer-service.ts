@@ -685,8 +685,8 @@ export function recordCustomerPayment(
       const nextStatus = nextDue === 0 ? "paid" : "partially_paid";
 
       db.prepare(
-        "UPDATE sales_invoices SET paid_amount = ?, balance_due = ?, payment_status = ? WHERE id = ?"
-      ).run(nextPaid, nextDue, nextStatus, inv.id);
+        "UPDATE sales_invoices SET paid_amount = ?, balance_due = ?, payment_status = ? WHERE id = ? AND business_id = ?"
+      ).run(nextPaid, nextDue, nextStatus, inv.id, businessId);
 
       db.prepare(
         `INSERT INTO invoice_payments (

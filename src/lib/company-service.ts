@@ -555,6 +555,8 @@ export function toggleBranchAccess(
     .get(branchId, companyBusinessId) as Record<string, unknown> | undefined;
   if (!branch) throw new Error("Shop branch not found.");
 
+  const shopBizId = String(branch.shop_business_id);
+
   db.prepare(
     "UPDATE company_branches SET status = ? WHERE id = ? AND company_business_id = ?"
   ).run(active ? "active" : "inactive", branchId, companyBusinessId);
@@ -562,6 +564,14 @@ export function toggleBranchAccess(
   db.prepare(
     "UPDATE company_shop_credentials SET is_active = ? WHERE branch_id = ? AND company_business_id = ?"
   ).run(active ? 1 : 0, branchId, companyBusinessId);
+
+  db.prepare(
+    "UPDATE business_members SET is_active = ?, updated_at = datetime('now') WHERE business_id = ?"
+  ).run(active ? 1 : 0, shopBizId);
+
+  if (!active) {
+    db.prepare("DELETE FROM sessions WHERE active_business_id = ?").run(shopBizId);
+  }
 
   recordAuditEvent(db, {
     businessId: companyBusinessId,
@@ -890,8 +900,8 @@ export function approveAndDispatchTransfer(
     for (const item of items) {
       if (trf.source_type === "warehouse") {
         const ws = db
-          .prepare("SELECT id, quantity FROM warehouse_stock WHERE warehouse_id = ? AND product_id = ?")
-          .get(String(trf.source_id), item.product_id) as
+          .prepare("SELECT id, quantity FROM warehouse_stock WHERE warehouse_id = ? AND product_id = ? AND company_business_id = ?")
+          .get(String(trf.source_id), item.product_id, companyBusinessId) as
           | { id: string; quantity: number }
           | undefined;
         const avail = ws?.quantity ?? 0;
@@ -901,12 +911,12 @@ export function approveAndDispatchTransfer(
           );
         }
         db.prepare(
-          "UPDATE warehouse_stock SET quantity = quantity - ?, updated_at = datetime('now') WHERE id = ?"
-        ).run(item.requested_qty, ws!.id);
+          "UPDATE warehouse_stock SET quantity = quantity - ?, updated_at = datetime('now') WHERE id = ? AND company_business_id = ?"
+        ).run(item.requested_qty, ws!.id, companyBusinessId);
       } else {
         const branch = db
-          .prepare("SELECT shop_business_id FROM company_branches WHERE id = ? OR shop_business_id = ?")
-          .get(String(trf.source_id), String(trf.source_id)) as
+          .prepare("SELECT shop_business_id FROM company_branches WHERE (id = ? OR shop_business_id = ?) AND company_business_id = ?")
+          .get(String(trf.source_id), String(trf.source_id), companyBusinessId) as
           | { shop_business_id: string }
           | undefined;
         if (!branch) throw new Error("Source shop not found.");
@@ -919,9 +929,10 @@ export function approveAndDispatchTransfer(
         if (avail < item.requested_qty) {
           throw new Error(`Insufficient shop stock for ${item.product_name}.`);
         }
-        db.prepare("UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?").run(
+        db.prepare("UPDATE products SET stock_qty = stock_qty - ? WHERE id = ? AND business_id = ?").run(
           item.requested_qty,
-          sp!.id
+          sp!.id,
+          branch.shop_business_id
         );
       }
 
@@ -982,8 +993,8 @@ export function receiveStockTransfer(
   let destShopBizId: string | null = null;
   if (trf.destination_type === "shop") {
     const b = db
-      .prepare("SELECT shop_business_id FROM company_branches WHERE id = ? OR shop_business_id = ?")
-      .get(String(trf.destination_id), String(trf.destination_id)) as
+      .prepare("SELECT shop_business_id FROM company_branches WHERE (id = ? OR shop_business_id = ?) AND company_business_id = ?")
+      .get(String(trf.destination_id), String(trf.destination_id), companyBusinessId) as
       | { shop_business_id: string }
       | undefined;
     if (!b) throw new Error("Destination shop not found.");
@@ -1023,12 +1034,13 @@ export function receiveStockTransfer(
       if (acc > 0) {
         if (trf.destination_type === "warehouse") {
           const ws = db
-            .prepare("SELECT id FROM warehouse_stock WHERE warehouse_id = ? AND product_id = ?")
-            .get(String(trf.destination_id), item.product_id) as { id: string } | undefined;
+            .prepare("SELECT id FROM warehouse_stock WHERE warehouse_id = ? AND product_id = ? AND company_business_id = ?")
+            .get(String(trf.destination_id), item.product_id, companyBusinessId) as { id: string } | undefined;
           if (ws) {
-            db.prepare("UPDATE warehouse_stock SET quantity = quantity + ? WHERE id = ?").run(
+            db.prepare("UPDATE warehouse_stock SET quantity = quantity + ? WHERE id = ? AND company_business_id = ?").run(
               acc,
-              ws.id
+              ws.id,
+              companyBusinessId
             );
           } else {
             db.prepare(
@@ -1037,16 +1049,17 @@ export function receiveStockTransfer(
           }
         } else if (destShopBizId) {
           const centralProd = db
-            .prepare("SELECT * FROM products WHERE id = ?")
-            .get(item.product_id) as Record<string, unknown>;
+            .prepare("SELECT * FROM products WHERE id = ? AND business_id = ?")
+            .get(item.product_id, companyBusinessId) as Record<string, unknown>;
           const existingShopProd = db
             .prepare("SELECT id, stock_qty FROM products WHERE business_id = ? AND sku = ? AND is_active = 1")
             .get(destShopBizId, item.sku) as { id: string; stock_qty: number } | undefined;
 
           if (existingShopProd) {
-            db.prepare("UPDATE products SET stock_qty = stock_qty + ? WHERE id = ?").run(
+            db.prepare("UPDATE products SET stock_qty = stock_qty + ? WHERE id = ? AND business_id = ?").run(
               acc,
-              existingShopProd.id
+              existingShopProd.id,
+              destShopBizId
             );
           } else {
             db.prepare(

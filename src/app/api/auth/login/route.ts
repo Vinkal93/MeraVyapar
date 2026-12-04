@@ -34,15 +34,28 @@ export async function POST(req: Request) {
       );
     }
 
-    const membership = db
+    const memberships = db
       .prepare(
-        "SELECT business_id FROM business_members WHERE user_id = ? LIMIT 1"
+        `SELECT m.business_id, COALESCE(m.is_active, 1) as is_active
+         FROM business_members m
+         JOIN businesses b ON b.id = m.business_id
+         LEFT JOIN company_branches cb ON cb.shop_business_id = b.id
+         WHERE m.user_id = ?
+           AND (COALESCE(b.account_model, 'standalone') != 'company_shop' OR COALESCE(cb.status, 'inactive') = 'active')
+         ORDER BY m.rowid ASC`
       )
-      .get(user.id) as { business_id: string } | undefined;
+      .all(user.id) as Array<{ business_id: string; is_active: number }>;
+
+    const membership = memberships.find((m) => m.is_active === 1);
 
     if (!membership) {
       return NextResponse.json(
-        { error: "No active business found for this account." },
+        {
+          error:
+            memberships.length > 0
+              ? "Your workspace access has been suspended or deactivated. Contact your business owner."
+              : "No active business found for this account.",
+        },
         { status: 403 }
       );
     }

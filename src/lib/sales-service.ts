@@ -969,13 +969,13 @@ export function processSalesReturn(
     );
 
     db.prepare(
-      "UPDATE sales_items SET returned_qty = COALESCE(returned_qty, 0) + ? WHERE id = ?"
-    ).run(returnQty, item.id);
+      "UPDATE sales_items SET returned_qty = COALESCE(returned_qty, 0) + ? WHERE id = ? AND business_id = ?"
+    ).run(returnQty, item.id, businessId);
 
     const nextDue = roundMoney(Math.max(0, inv.balance_due - refundAmount));
     db.prepare(
-      "UPDATE sales_invoices SET return_amount = return_amount + ?, balance_due = ? WHERE id = ?"
-    ).run(refundAmount, nextDue, invoiceId);
+      "UPDATE sales_invoices SET return_amount = return_amount + ?, balance_due = ? WHERE id = ? AND business_id = ?"
+    ).run(refundAmount, nextDue, invoiceId, businessId);
 
     if (item.product_id && condition === "sellable") {
       applyStockMovement(db, {
