@@ -7,6 +7,7 @@ import {
 } from "./accounting-integration";
 import { recordAuditEvent } from "./audit-service";
 import { getDb } from "./db";
+import { convertToBaseUnit } from "./unit-conversion-service";
 import {
   calcPctChange,
   type DateRangePreset,
@@ -254,6 +255,7 @@ export function createSalesInvoice(
     sku: string | null;
     hsnCode: string | null;
     unit: string;
+    baseQuantity?: number;
     quantity: number;
     unitPrice: number;
     costPrice: number;
@@ -299,9 +301,17 @@ export function createSalesInvoice(
         throw new Error(`Product "${item.name}" is inactive or unavailable.`);
       }
 
-      if (input.status !== "draft" && prod.stock_qty < qty && !biz.allow_negative_stock) {
+      const txUnit = item.unit?.trim() || prod.unit;
+      const conv = convertToBaseUnit(db, {
+        businessId,
+        productId: prod.id,
+        quantity: qty,
+        transactionUnit: txUnit,
+      });
+
+      if (input.status !== "draft" && prod.stock_qty < conv.baseQuantity && !biz.allow_negative_stock) {
         throw new Error(
-          `Insufficient stock for "${prod.name}". Available: ${prod.stock_qty} ${prod.unit}.`
+          `Insufficient stock for "${prod.name}". Available: ${prod.stock_qty} ${conv.baseUnit}.`
         );
       }
 
@@ -316,10 +326,11 @@ export function createSalesInvoice(
         description: prod.description,
         sku: prod.sku,
         hsnCode: prod.hsn_code,
-        unit: prod.unit,
+        unit: txUnit,
+        baseQuantity: conv.baseQuantity,
         quantity: qty,
         unitPrice: finalUnitPrice,
-        costPrice: prod.cost_price,
+        costPrice: prod.cost_price * conv.factor,
         discountAmount: Math.max(0, Number(item.discountAmount ?? 0)),
         gstRate: biz.gst_enabled ? prod.gst_rate : 0,
         taxInclusive: Boolean(prod.tax_inclusive),
@@ -530,7 +541,7 @@ export function createSalesInvoice(
           businessId,
           productId: line.productId,
           movementType: "sale",
-          quantity: Math.round(line.quantity),
+          quantity: line.baseQuantity ?? line.quantity,
           referenceId: invoiceId,
           referenceNo: invoiceNo,
           userId,

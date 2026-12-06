@@ -8,6 +8,7 @@ import {
 } from "./accounting-integration";
 import { recordAuditEvent } from "./audit-service";
 import { getDb } from "./db";
+import { convertToBaseUnit } from "./unit-conversion-service";
 import {
   calcPctChange,
   type DateRangePreset,
@@ -515,15 +516,22 @@ export function createPurchase(
       );
 
       if (!isDraft && l.productId) {
+        const conv = convertToBaseUnit(db, {
+          businessId,
+          productId: l.productId,
+          quantity: l.quantity,
+          transactionUnit: l.unit,
+        });
+        const baseCostPrice = conv.factor > 0 ? roundMoney(l.unitRate / conv.factor) : l.unitRate;
         db.prepare(
           "UPDATE products SET cost_price = ?, updated_at = datetime('now') WHERE id = ? AND business_id = ?"
-        ).run(l.unitRate, l.productId, businessId);
+        ).run(baseCostPrice, l.productId, businessId);
 
         applyStockMovement(db, {
           businessId,
           productId: l.productId,
           movementType: "purchase_received",
-          quantity: Math.round(l.quantity),
+          quantity: conv.baseQuantity,
           referenceId: purchaseId,
           referenceNo: billNo,
           userId,

@@ -22,6 +22,8 @@ export const TABLE_SYNC_ORDER: string[] = [
   "inventory_units",
   "stock_groups",
   "stock_categories",
+  "unit_conversions",
+  "business_template_applications",
   "products",
   "warehouse_stock",
   "stock_transfers",

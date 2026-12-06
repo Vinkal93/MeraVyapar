@@ -1243,6 +1243,35 @@ function initSchema(db: DatabaseSync) {
       notes TEXT,
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS unit_conversions (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      product_id TEXT REFERENCES products(id) ON DELETE CASCADE,
+      from_unit TEXT NOT NULL,
+      to_unit TEXT NOT NULL,
+      factor REAL NOT NULL,
+      measurement_type TEXT NOT NULL DEFAULT 'count',
+      rounding_mode TEXT NOT NULL DEFAULT 'round',
+      is_configurable INTEGER NOT NULL DEFAULT 1,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_unit_conv_unique
+      ON unit_conversions(business_id, COALESCE(product_id, ''), from_unit, to_unit);
+
+    CREATE TABLE IF NOT EXISTS business_template_applications (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      template_code TEXT NOT NULL,
+      template_version TEXT NOT NULL,
+      is_primary INTEGER NOT NULL DEFAULT 0,
+      conflict_policy TEXT NOT NULL DEFAULT 'skip',
+      summary_json TEXT,
+      applied_by TEXT,
+      applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_bta_biz ON business_template_applications(business_id, template_code);
   `);
 
   ensureColumns(db, "businesses", [
@@ -1293,12 +1322,80 @@ function initSchema(db: DatabaseSync) {
     { name: "suspension_reason", def: "TEXT" },
     { name: "suspended_at", def: "TEXT" },
     { name: "last_active_at", def: "TEXT" },
+    { name: "primary_business_nature", def: "TEXT" },
+    { name: "secondary_business_natures_json", def: "TEXT NOT NULL DEFAULT '[]'" },
+    { name: "trade_mode", def: "TEXT NOT NULL DEFAULT 'retail'" },
+    { name: "setup_completed", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "applied_templates_json", def: "TEXT NOT NULL DEFAULT '[]'" },
+  ]);
+
+  ensureColumns(db, "stock_groups", [
+    { name: "parent_group_id", def: "TEXT" },
+    { name: "template_code", def: "TEXT" },
+    { name: "source_template_version", def: "TEXT" },
+  ]);
+
+  ensureColumns(db, "stock_categories", [
+    { name: "classification_type", def: "TEXT NOT NULL DEFAULT 'general'" },
+    { name: "template_code", def: "TEXT" },
+  ]);
+
+  ensureColumns(db, "inventory_units", [
+    { name: "measurement_type", def: "TEXT NOT NULL DEFAULT 'count'" },
+    { name: "base_unit_code", def: "TEXT" },
+    { name: "conversion_factor", def: "REAL NOT NULL DEFAULT 1" },
+    { name: "rounding_mode", def: "TEXT NOT NULL DEFAULT 'round'" },
+    { name: "is_configurable", def: "INTEGER NOT NULL DEFAULT 1" },
+    { name: "template_code", def: "TEXT" },
+  ]);
+
+  ensureColumns(db, "products", [
+    { name: "base_unit", def: "TEXT" },
+    { name: "purchase_unit", def: "TEXT" },
+    { name: "sales_unit", def: "TEXT" },
+    { name: "purchase_conversion_factor", def: "REAL NOT NULL DEFAULT 1" },
+    { name: "sales_conversion_factor", def: "REAL NOT NULL DEFAULT 1" },
+    { name: "attributes_json", def: "TEXT NOT NULL DEFAULT '{}'" },
   ]);
 
   ensureColumns(db, "users", [
     { name: "status", def: "TEXT NOT NULL DEFAULT 'active'" },
     { name: "phone", def: "TEXT" },
     { name: "last_active_at", def: "TEXT" },
+    { name: "primary_business_nature", def: "TEXT" },
+    { name: "secondary_business_natures_json", def: "TEXT NOT NULL DEFAULT '[]'" },
+    { name: "trade_mode", def: "TEXT NOT NULL DEFAULT 'retail'" },
+    { name: "setup_completed", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "applied_templates_json", def: "TEXT NOT NULL DEFAULT '[]'" },
+  ]);
+
+  ensureColumns(db, "stock_groups", [
+    { name: "parent_group_id", def: "TEXT" },
+    { name: "template_code", def: "TEXT" },
+    { name: "source_template_version", def: "TEXT" },
+  ]);
+
+  ensureColumns(db, "stock_categories", [
+    { name: "classification_type", def: "TEXT NOT NULL DEFAULT 'general'" },
+    { name: "template_code", def: "TEXT" },
+  ]);
+
+  ensureColumns(db, "inventory_units", [
+    { name: "measurement_type", def: "TEXT NOT NULL DEFAULT 'count'" },
+    { name: "base_unit_code", def: "TEXT" },
+    { name: "conversion_factor", def: "REAL NOT NULL DEFAULT 1" },
+    { name: "rounding_mode", def: "TEXT NOT NULL DEFAULT 'round'" },
+    { name: "is_configurable", def: "INTEGER NOT NULL DEFAULT 1" },
+    { name: "template_code", def: "TEXT" },
+  ]);
+
+  ensureColumns(db, "products", [
+    { name: "base_unit", def: "TEXT" },
+    { name: "purchase_unit", def: "TEXT" },
+    { name: "sales_unit", def: "TEXT" },
+    { name: "purchase_conversion_factor", def: "REAL NOT NULL DEFAULT 1" },
+    { name: "sales_conversion_factor", def: "REAL NOT NULL DEFAULT 1" },
+    { name: "attributes_json", def: "TEXT NOT NULL DEFAULT '{}'" },
   ]);
 
   ensureColumns(db, "subscription_payments", [

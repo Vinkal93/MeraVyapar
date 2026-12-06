@@ -23,6 +23,7 @@ import {
   PageHeading,
 } from "@/components/ui/primitives";
 import { CustomDropdown } from "@/components/ui/custom-dropdown";
+import { BusinessNaturePanel } from "./business-nature-panel";
 import { useToast } from "@/components/ui/custom-modal";
 import {
   BackupPanel,
@@ -350,6 +351,8 @@ export function SettingsClient({
                     />
                   </div>
                 </div>
+
+                <BusinessNaturePanel canManage={canManage} />
               </div>
             ) : null}
 
@@ -645,6 +648,8 @@ export function SettingsClient({
                     />
                   </div>
                 </div>
+
+                <BusinessNaturePanel canManage={canManage} />
               </div>
             ) : null}
 
@@ -727,6 +732,8 @@ export function SettingsClient({
                     />
                   </div>
                 </div>
+
+                <BusinessNaturePanel canManage={canManage} />
               </div>
             ) : null}
 
@@ -850,6 +857,8 @@ export function SettingsClient({
                     />
                   </div>
                 </div>
+
+                <BusinessNaturePanel canManage={canManage} />
               </div>
             ) : null}
 
