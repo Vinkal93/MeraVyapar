@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -244,8 +244,11 @@ export function InventoryClient({
     customEnd,
   ]);
 
+  const lastSyncedRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (syncData?.syncedAt) {
+    if (syncData?.syncedAt && syncData.syncedAt !== lastSyncedRef.current) {
+      lastSyncedRef.current = syncData.syncedAt;
       void fetchInventory();
     }
   }, [syncData?.syncedAt, fetchInventory]);
@@ -301,12 +304,6 @@ export function InventoryClient({
     customStart,
     customEnd,
   ]);
-
-  useEffect(() => {
-    if (syncData?.syncedAt) {
-      void fetchInventory();
-    }
-  }, [syncData?.syncedAt, fetchInventory]);
 
   function toggleSelectAll() {
     if (selectedIds.length === data.items.length) {

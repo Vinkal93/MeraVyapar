@@ -205,9 +205,8 @@ export function LiveSyncProvider({
           accounts: null,
           audit: null,
         };
-        const next = { ...updater(base), syncedAt: new Date().toISOString() };
+        const next = { ...updater(base), syncedAt: prev?.syncedAt ?? base.syncedAt };
         saveTenantSnapshot(userEmail, businessId, next);
-        setLastSyncedAt(next.syncedAt);
         return next;
       });
     },
