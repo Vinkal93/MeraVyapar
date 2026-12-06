@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { connection } from "next/server";
 import { assertPermission, requireSession } from "@/lib/auth";
 import { getGstConfig } from "@/lib/gst-service";
@@ -14,7 +15,7 @@ import {
 import { ErrorState, PageContainer } from "@/components/ui/primitives";
 import { SettingsClient } from "@/components/settings/settings-client";
 
-export default async function SettingsPage() {
+async function SettingsContent() {
   await connection();
   const ctx = await requireSession();
 
@@ -43,5 +44,19 @@ export default async function SettingsPage() {
       canManageStaff={assertPermission(ctx, "settings:manage_staff")}
       canBackup={assertPermission(ctx, "settings:manage_backup")}
     />
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-6 text-sm text-[#667085] dark:text-slate-400">
+          Loading Settings...
+        </div>
+      }
+    >
+      <SettingsContent />
+    </Suspense>
   );
 }
