@@ -53,8 +53,18 @@ export async function GET(req: Request) {
   const bizId = ctx.activeBusiness.id;
   const drilldownKpi = searchParams.get("kpi") as DashboardKpiKey | null;
   if (drilldownKpi) {
-    const drilldown = getKpiDrilldown(bizId, drilldownKpi, chartRange, customStart, customEnd);
-    return NextResponse.json({ drilldown }, { headers: { "Cache-Control": "no-store" } });
+    try {
+      const drilldown = getKpiDrilldown(bizId, drilldownKpi, chartRange, customStart, customEnd);
+      if (!drilldown) {
+        return NextResponse.json({ error: `Unknown KPI: ${drilldownKpi}` }, { status: 400 });
+      }
+      return NextResponse.json({ drilldown }, { headers: { "Cache-Control": "no-store" } });
+    } catch (err) {
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "Failed to load KPI breakdown." },
+        { status: 500 }
+      );
+    }
   }
 
   const topMetrics = getDashboardSummary(bizId, chartRange, customStart, customEnd);

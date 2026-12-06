@@ -175,10 +175,23 @@ export function DashboardClient({
           endDate: customEnd,
         });
         const res = await fetch(`/api/dashboard?${params.toString()}`, { cache: "no-store" });
-        const json = await res.json();
-        if (res.ok && json.drilldown) {
-          setKpiDrilldown(json.drilldown as KpiDrilldownResult);
+        const raw = await res.text();
+        let json: { drilldown?: KpiDrilldownResult; error?: string } = {};
+        if (raw) {
+          try {
+            json = JSON.parse(raw) as { drilldown?: KpiDrilldownResult; error?: string };
+          } catch {
+            throw new Error("Invalid response from dashboard API.");
+          }
         }
+        if (!res.ok) {
+          throw new Error(json.error || `Failed to load KPI breakdown (${res.status}).`);
+        }
+        if (json.drilldown) {
+          setKpiDrilldown(json.drilldown);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load KPI breakdown.");
       } finally {
         setKpiLoading(false);
       }
