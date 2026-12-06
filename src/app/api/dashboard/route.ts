@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { assertPermission, getSessionContext } from "@/lib/auth";
 import {
+  type DashboardKpiKey,
   type DateRangePreset,
   getBusinessCalendarEvents,
   getDashboardSummary,
+  getKpiDrilldown,
   getRecentActivities,
   getSalesOverview,
   getTopSellingProducts,
@@ -18,6 +20,7 @@ const VALID_PRESETS = new Set<DateRangePreset>([
   "thisMonth",
   "lastMonth",
   "thisYear",
+  "thisFinancialYear",
   "custom",
 ]);
 
@@ -48,6 +51,11 @@ export async function GET(req: Request) {
   const calMonth = Number(searchParams.get("calMonth") ?? now.getMonth());
 
   const bizId = ctx.activeBusiness.id;
+  const drilldownKpi = searchParams.get("kpi") as DashboardKpiKey | null;
+  if (drilldownKpi) {
+    const drilldown = getKpiDrilldown(bizId, drilldownKpi, chartRange, customStart, customEnd);
+    return NextResponse.json({ drilldown }, { headers: { "Cache-Control": "no-store" } });
+  }
 
   const topMetrics = getDashboardSummary(bizId, chartRange, customStart, customEnd);
   const salesOverview = getSalesOverview(bizId, chartRange, customStart, customEnd);

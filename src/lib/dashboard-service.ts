@@ -1,4 +1,6 @@
 import { getDb } from "./db";
+import { fromPaise, toPaise } from "./accounting-engine";
+import { getBalanceSheet, getProfitAndLoss, listCashBankAccounts } from "./accounting-service";
 
 export type DateRangePreset =
   | "today"
@@ -9,6 +11,7 @@ export type DateRangePreset =
   | "thisMonth"
   | "lastMonth"
   | "thisYear"
+  | "thisFinancialYear"
   | "custom";
 
 export interface DateBounds {
@@ -81,6 +84,12 @@ export function resolveDateBounds(
       label = "This Year";
       break;
     }
+    case "thisFinancialYear": {
+      const fyStartYear = today.getMonth() >= 3 ? today.getFullYear() : today.getFullYear() - 1;
+      start = new Date(fyStartYear, 3, 1);
+      label = `FY ${fyStartYear}-${String((fyStartYear + 1) % 100).padStart(2, "0")}`;
+      break;
+    }
     case "custom": {
       if (customStart && customEnd) {
         start = new Date(customStart);
@@ -132,12 +141,30 @@ export interface DashboardSummaryResult {
   totalBills: number;
   totalPurchase: number;
   purchaseChangePct: number | null;
+  grossProfit: number;
   netProfit: number;
   profitChangePct: number | null;
   profitProvisional: boolean;
+  missingCostCount: number;
   exTaxSales: number;
+  grossSales: number;
+  salesReturns: number;
+  salesDiscounts: number;
+  netSales: number;
   totalCogs: number;
   totalExpenses: number;
+  operatingProfit: number;
+  totalAssets: number;
+  totalLiabilities: number;
+  balanceSheetBalanced: boolean;
+  accountsReceivable: number;
+  accountsPayable: number;
+  inventoryValuation: number;
+  cashInHand: number;
+  bankBalance: number;
+  outstandingDues: number;
+  overdueReceivables: number;
+  overduePayables: number;
   totalStockItems: number;
   totalStockUnits: number;
   totalStockValue: number;
@@ -310,6 +337,87 @@ export function getDashboardSummary(
     unit: string;
   }>;
 
+  const pl = getProfitAndLoss(businessId, bounds.start, bounds.end);
+  const prevPl = getProfitAndLoss(businessId, bounds.prevStart, bounds.prevEnd);
+  const bs = getBalanceSheet(businessId);
+  const cbAccounts = listCashBankAccounts(businessId);
+
+  const cashInHandPaise = cbAccounts
+    .filter((a) => a.account_kind === "cash")
+    .reduce((sum, a) => sum + toPaise(Number(a.current_balance || 0)), 0);
+  const bankBalancePaise = cbAccounts
+    .filter((a) => a.account_kind === "bank")
+    .reduce((sum, a) => sum + toPaise(Number(a.current_balance || 0)), 0);
+
+  const arRow = db
+    .prepare(
+      `SELECT COALESCE(SUM(CASE WHEN balance > 0 THEN balance ELSE 0 END), 0) as total_ar
+       FROM customers WHERE business_id = ?`
+    )
+    .get(businessId) as { total_ar: number };
+
+  const apRow = db
+    .prepare(
+      `SELECT COALESCE(SUM(CASE WHEN balance > 0 THEN balance ELSE 0 END), 0) as total_ap
+       FROM suppliers WHERE business_id = ?`
+    )
+    .get(businessId) as { total_ap: number };
+
+  const todayIso = toIsoDate(new Date());
+  const overdueArRow = db
+    .prepare(
+      `SELECT COALESCE(SUM(COALESCE(balance_due, total_amount - COALESCE(paid_amount, 0))), 0) as overdue_ar
+       FROM sales_invoices
+       WHERE business_id = ?
+         AND status IN ('confirmed', 'partial', 'unpaid')
+         AND COALESCE(balance_due, total_amount - COALESCE(paid_amount, 0)) > 0
+         AND due_date IS NOT NULL
+         AND due_date != ''
+         AND due_date < ?`
+    )
+    .get(businessId, todayIso) as { overdue_ar: number };
+
+  const overdueApRow = db
+    .prepare(
+      `SELECT COALESCE(SUM(COALESCE(balance_due, total_amount - COALESCE(paid_amount, 0))), 0) as overdue_ap
+       FROM purchase_invoices
+       WHERE business_id = ?
+         AND status != 'cancelled'
+         AND COALESCE(balance_due, total_amount - COALESCE(paid_amount, 0)) > 0
+         AND due_date IS NOT NULL
+         AND due_date != ''
+         AND due_date < ?`
+    )
+    .get(businessId, todayIso) as { overdue_ap: number };
+
+  const useAccountingPL = pl.revenue !== 0 || pl.cogs !== 0 || pl.operatingExpenses !== 0 || pl.operatingIncome !== 0;
+  const effectiveGrossProfit = useAccountingPL ? pl.grossProfit : current.exTaxSales - current.totalCogs;
+  const effectiveNetProfit = useAccountingPL ? pl.netProfit : current.netProfit;
+  const effectivePrevNetProfit =
+    prevPl.revenue !== 0 || prevPl.cogs !== 0 || prevPl.operatingExpenses !== 0
+      ? prevPl.netProfit
+      : previous.netProfit;
+
+  const totalAssetsValue = bs.totalAssets;
+  const totalLiabilitiesValue = bs.totalLiabilities;
+  const accountsReceivableValue = fromPaise(toPaise(arRow.total_ar));
+  const accountsPayableValue = fromPaise(toPaise(apRow.total_ap));
+  const inventoryValuationValue = fromPaise(toPaise(stockRow.total_value));
+  const outstandingDuesValue = fromPaise(toPaise(arRow.total_ar) + toPaise(apRow.total_ap));
+
+  const dailyProfitSparkline = dailySales.map((r) => {
+    const dayCogsRow = db
+      .prepare(
+        `SELECT COALESCE(SUM(si.quantity * COALESCE(p.cost_price, 0)), 0) as day_cogs
+         FROM sales_items si
+         JOIN sales_invoices inv ON inv.id = si.invoice_id
+         LEFT JOIN products p ON p.id = si.product_id
+         WHERE inv.business_id = ? AND inv.status != 'cancelled' AND inv.invoice_date = ?`
+      )
+      .get(businessId, r.d) as { day_cogs: number };
+    return Math.round(r.total - (dayCogsRow.day_cogs || 0));
+  });
+
   return {
     bounds,
     totalSales: current.netSales,
@@ -317,18 +425,36 @@ export function getDashboardSummary(
     totalBills: current.billCount,
     totalPurchase: current.netPurchase,
     purchaseChangePct: calcPctChange(current.netPurchase, previous.netPurchase),
-    netProfit: current.netProfit,
-    profitChangePct: calcPctChange(current.netProfit, previous.netProfit),
-    profitProvisional: current.profitProvisional,
-    exTaxSales: current.exTaxSales,
-    totalCogs: current.totalCogs,
-    totalExpenses: current.totalExpenses,
+    grossProfit: effectiveGrossProfit,
+    netProfit: effectiveNetProfit,
+    profitChangePct: calcPctChange(effectiveNetProfit, effectivePrevNetProfit),
+    profitProvisional: pl.profitProvisional || current.profitProvisional,
+    missingCostCount: pl.missingCostCount,
+    exTaxSales: useAccountingPL ? pl.netSales : current.exTaxSales,
+    grossSales: pl.grossSales,
+    salesReturns: pl.salesReturns,
+    salesDiscounts: pl.salesDiscounts,
+    netSales: pl.netSales,
+    totalCogs: useAccountingPL ? pl.cogs : current.totalCogs,
+    totalExpenses: useAccountingPL ? pl.operatingExpenses : current.totalExpenses,
+    operatingProfit: pl.operatingProfit,
+    totalAssets: totalAssetsValue,
+    totalLiabilities: totalLiabilitiesValue,
+    balanceSheetBalanced: bs.isBalanced,
+    accountsReceivable: accountsReceivableValue,
+    accountsPayable: accountsPayableValue,
+    inventoryValuation: inventoryValuationValue,
+    cashInHand: fromPaise(cashInHandPaise),
+    bankBalance: fromPaise(bankBalancePaise),
+    outstandingDues: outstandingDuesValue,
+    overdueReceivables: fromPaise(toPaise(overdueArRow.overdue_ar)),
+    overduePayables: fromPaise(toPaise(overdueApRow.overdue_ap)),
     totalStockItems: stockRow.sku_count,
     totalStockUnits: stockRow.total_units,
     totalStockValue: Math.round(stockRow.total_value),
     salesSparkline,
     purchaseSparkline,
-    profitSparkline: salesSparkline.map((v) => Math.round(v * 0.3)),
+    profitSparkline: dailyProfitSparkline,
     stockSparkline: [stockRow.sku_count],
     breakdowns: {
       sales: salesBreakdownRows.map((r) => ({
@@ -677,4 +803,350 @@ export function globalSearch(
   }
 
   return groups;
+}
+
+export type DashboardKpiKey =
+  | "totalSales"
+  | "totalPurchase"
+  | "grossProfit"
+  | "netProfit"
+  | "totalAssets"
+  | "totalLiabilities"
+  | "accountsReceivable"
+  | "accountsPayable"
+  | "inventoryValuation"
+  | "cashInHand"
+  | "bankBalance"
+  | "outstandingDues"
+  | "overdueReceivables"
+  | "overduePayables";
+
+export interface KpiDrilldownResult {
+  kpiKey: DashboardKpiKey;
+  title: string;
+  formula: string;
+  value: number;
+  bounds: DateBounds;
+  breakdown: Array<{ label: string; amount: number; sign?: "+" | "-" | "=" }>;
+  sourceTransactions: Array<{
+    id: string;
+    category: string;
+    referenceNo: string;
+    partyName: string;
+    date: string;
+    amount: number;
+    status: string;
+  }>;
+}
+
+export function getKpiDrilldown(
+  businessId: string,
+  kpiKey: DashboardKpiKey,
+  preset: DateRangePreset,
+  customStart?: string,
+  customEnd?: string
+): KpiDrilldownResult {
+  const bounds = resolveDateBounds(preset, customStart, customEnd);
+  const summary = getDashboardSummary(businessId, preset, customStart, customEnd);
+  const pl = getProfitAndLoss(businessId, bounds.start, bounds.end);
+  const bs = getBalanceSheet(businessId);
+  const db = getDb();
+  const todayIso = toIsoDate(new Date());
+
+  const recentSales = () =>
+    (
+      db
+        .prepare(
+          `SELECT id, invoice_no as ref, customer_name as party, invoice_date as dt, (total_amount - return_amount) as amt, status
+           FROM sales_invoices
+           WHERE business_id = ? AND status != 'cancelled' AND invoice_date BETWEEN ? AND ?
+           ORDER BY invoice_date DESC, created_at DESC LIMIT 20`
+        )
+        .all(businessId, bounds.start, bounds.end) as Array<{
+        id: string;
+        ref: string;
+        party: string;
+        dt: string;
+        amt: number;
+        status: string;
+      }>
+    ).map((r) => ({
+      id: r.id,
+      category: "sale",
+      referenceNo: r.ref,
+      partyName: r.party,
+      date: r.dt,
+      amount: r.amt,
+      status: r.status,
+    }));
+
+  const recentPurchases = () =>
+    (
+      db
+        .prepare(
+          `SELECT id, bill_no as ref, supplier_name as party, bill_date as dt, (total_amount - return_amount) as amt, status
+           FROM purchase_invoices
+           WHERE business_id = ? AND status != 'cancelled' AND bill_date BETWEEN ? AND ?
+           ORDER BY bill_date DESC, created_at DESC LIMIT 20`
+        )
+        .all(businessId, bounds.start, bounds.end) as Array<{
+        id: string;
+        ref: string;
+        party: string;
+        dt: string;
+        amt: number;
+        status: string;
+      }>
+    ).map((r) => ({
+      id: r.id,
+      category: "purchase",
+      referenceNo: r.ref,
+      partyName: r.party,
+      date: r.dt,
+      amount: r.amt,
+      status: r.status,
+    }));
+
+  switch (kpiKey) {
+    case "totalSales":
+      return {
+        kpiKey,
+        title: "Total Sales",
+        formula: "Gross Sales - Sales Discounts - Sales Returns (Net of GST = ₹" + pl.netSales.toLocaleString("en-IN") + ")",
+        value: summary.totalSales,
+        bounds,
+        breakdown: [
+          { label: "Gross Sales (Subtotal)", amount: pl.grossSales, sign: "+" },
+          { label: "Sales Discounts", amount: pl.salesDiscounts, sign: "-" },
+          { label: "Sales Returns (Ex-GST)", amount: pl.salesReturns, sign: "-" },
+          { label: "Net Sales (Ex-GST)", amount: pl.netSales, sign: "=" },
+          { label: "Net Sales (Incl. GST)", amount: summary.totalSales, sign: "=" },
+        ],
+        sourceTransactions: recentSales(),
+      };
+    case "totalPurchase":
+      return {
+        kpiKey,
+        title: "Total Purchase",
+        formula: "Gross Purchases - Purchase Discounts - Purchase Returns",
+        value: summary.totalPurchase,
+        bounds,
+        breakdown: [
+          { label: "Gross Purchases (Subtotal)", amount: pl.grossPurchases, sign: "+" },
+          { label: "Purchase Discounts", amount: pl.purchaseDiscounts, sign: "-" },
+          { label: "Purchase Returns (Ex-GST)", amount: pl.purchaseReturns, sign: "-" },
+          { label: "Net Purchases (Ex-GST)", amount: pl.netPurchases, sign: "=" },
+          { label: "Net Purchases (Incl. GST)", amount: summary.totalPurchase, sign: "=" },
+        ],
+        sourceTransactions: recentPurchases(),
+      };
+    case "grossProfit":
+      return {
+        kpiKey,
+        title: "Gross Profit",
+        formula: "Net Sales (Ex-GST) - Cost of Goods Sold (COGS)",
+        value: summary.grossProfit,
+        bounds,
+        breakdown: [
+          { label: "Net Sales (Ex-GST)", amount: summary.exTaxSales, sign: "+" },
+          { label: "Cost of Goods Sold (COGS)", amount: summary.totalCogs, sign: "-" },
+          { label: "Gross Profit", amount: summary.grossProfit, sign: "=" },
+        ],
+        sourceTransactions: recentSales(),
+      };
+    case "netProfit":
+      return {
+        kpiKey,
+        title: "Net Profit",
+        formula: "Gross Profit + Operating Income - Operating Expenses",
+        value: summary.netProfit,
+        bounds,
+        breakdown: [
+          { label: "Net Sales (Ex-GST)", amount: summary.exTaxSales, sign: "+" },
+          { label: "Cost of Goods Sold (COGS)", amount: summary.totalCogs, sign: "-" },
+          { label: "Gross Profit", amount: summary.grossProfit, sign: "=" },
+          { label: "Operating Income", amount: pl.operatingIncome, sign: "+" },
+          { label: "Operating Expenses", amount: summary.totalExpenses, sign: "-" },
+          { label: "Net Profit", amount: summary.netProfit, sign: "=" },
+        ],
+        sourceTransactions: recentSales(),
+      };
+    case "totalAssets":
+      return {
+        kpiKey,
+        title: "Total Assets",
+        formula: "Cash + Bank + Accounts Receivable + Inventory + Other Assets",
+        value: bs.totalAssets,
+        bounds,
+        breakdown: bs.assets.map((a) => ({
+          label: `${a.name} (${a.code})`,
+          amount: fromPaise(toPaise(a.closingDebit) - toPaise(a.closingCredit)),
+          sign: "+",
+        })),
+        sourceTransactions: [],
+      };
+    case "totalLiabilities":
+      return {
+        kpiKey,
+        title: "Total Liabilities",
+        formula: "Accounts Payable + Output GST + Loans + Other Liabilities",
+        value: bs.totalLiabilities,
+        bounds,
+        breakdown: bs.liabilities.map((l) => ({
+          label: `${l.name} (${l.code})`,
+          amount: fromPaise(toPaise(l.closingCredit) - toPaise(l.closingDebit)),
+          sign: "+",
+        })),
+        sourceTransactions: [],
+      };
+    case "accountsReceivable":
+    case "overdueReceivables": {
+      const rows = db
+        .prepare(
+          `SELECT id, invoice_no as ref, customer_name as party, invoice_date as dt,
+                  COALESCE(balance_due, total_amount - COALESCE(paid_amount, 0)) as amt, status
+           FROM sales_invoices
+           WHERE business_id = ? AND status != 'cancelled'
+             AND COALESCE(balance_due, total_amount - COALESCE(paid_amount, 0)) > 0
+             ${kpiKey === "overdueReceivables" ? "AND due_date IS NOT NULL AND due_date != '' AND due_date < ?" : ""}
+           ORDER BY invoice_date DESC LIMIT 25`
+        )
+        .all(...(kpiKey === "overdueReceivables" ? [businessId, todayIso] : [businessId])) as Array<{
+        id: string;
+        ref: string;
+        party: string;
+        dt: string;
+        amt: number;
+        status: string;
+      }>;
+      return {
+        kpiKey,
+        title: kpiKey === "overdueReceivables" ? "Overdue Receivables" : "Accounts Receivable",
+        formula:
+          kpiKey === "overdueReceivables"
+            ? "Unpaid Invoice Balances Past Due Date"
+            : "Sum of Positive Customer Receivable Balances",
+        value: kpiKey === "overdueReceivables" ? summary.overdueReceivables : summary.accountsReceivable,
+        bounds,
+        breakdown: [
+          {
+            label: kpiKey === "overdueReceivables" ? "Overdue Receivables" : "Total Customer Receivables",
+            amount: kpiKey === "overdueReceivables" ? summary.overdueReceivables : summary.accountsReceivable,
+            sign: "=",
+          },
+        ],
+        sourceTransactions: rows.map((r) => ({
+          id: r.id,
+          category: "sale",
+          referenceNo: r.ref,
+          partyName: r.party,
+          date: r.dt,
+          amount: r.amt,
+          status: r.status,
+        })),
+      };
+    }
+    case "accountsPayable":
+    case "overduePayables": {
+      const rows = db
+        .prepare(
+          `SELECT id, bill_no as ref, supplier_name as party, bill_date as dt,
+                  COALESCE(balance_due, total_amount - COALESCE(paid_amount, 0)) as amt, status
+           FROM purchase_invoices
+           WHERE business_id = ? AND status != 'cancelled'
+             AND COALESCE(balance_due, total_amount - COALESCE(paid_amount, 0)) > 0
+             ${kpiKey === "overduePayables" ? "AND due_date IS NOT NULL AND due_date != '' AND due_date < ?" : ""}
+           ORDER BY bill_date DESC LIMIT 25`
+        )
+        .all(...(kpiKey === "overduePayables" ? [businessId, todayIso] : [businessId])) as Array<{
+        id: string;
+        ref: string;
+        party: string;
+        dt: string;
+        amt: number;
+        status: string;
+      }>;
+      return {
+        kpiKey,
+        title: kpiKey === "overduePayables" ? "Overdue Payables" : "Accounts Payable",
+        formula:
+          kpiKey === "overduePayables"
+            ? "Unpaid Supplier Bill Balances Past Due Date"
+            : "Sum of Positive Supplier Payable Balances",
+        value: kpiKey === "overduePayables" ? summary.overduePayables : summary.accountsPayable,
+        bounds,
+        breakdown: [
+          {
+            label: kpiKey === "overduePayables" ? "Overdue Payables" : "Total Supplier Payables",
+            amount: kpiKey === "overduePayables" ? summary.overduePayables : summary.accountsPayable,
+            sign: "=",
+          },
+        ],
+        sourceTransactions: rows.map((r) => ({
+          id: r.id,
+          category: "purchase",
+          referenceNo: r.ref,
+          partyName: r.party,
+          date: r.dt,
+          amount: r.amt,
+          status: r.status,
+        })),
+      };
+    }
+    case "inventoryValuation": {
+      const topProducts = db
+        .prepare(
+          `SELECT name, sku, stock_qty, cost_price, (stock_qty * COALESCE(cost_price, 0)) as val
+           FROM products
+           WHERE business_id = ? AND is_active = 1
+           ORDER BY val DESC LIMIT 15`
+        )
+        .all(businessId) as Array<{ name: string; sku: string; stock_qty: number; cost_price: number; val: number }>;
+      return {
+        kpiKey,
+        title: "Inventory Valuation",
+        formula: "Sum of (Active Stock Quantity × Unit Cost Price)",
+        value: summary.inventoryValuation,
+        bounds,
+        breakdown: topProducts.map((p) => ({
+          label: `${p.name} (${p.stock_qty} × ₹${p.cost_price})`,
+          amount: fromPaise(toPaise(p.val)),
+          sign: "+",
+        })),
+        sourceTransactions: [],
+      };
+    }
+    case "cashInHand":
+    case "bankBalance": {
+      const kind = kpiKey === "cashInHand" ? "cash" : "bank";
+      const accounts = listCashBankAccounts(businessId).filter((a) => a.account_kind === kind);
+      return {
+        kpiKey,
+        title: kpiKey === "cashInHand" ? "Cash in Hand" : "Bank Balance",
+        formula: `Sum of Active ${kind === "cash" ? "Cash" : "Bank"} Account Ledger Balances`,
+        value: kpiKey === "cashInHand" ? summary.cashInHand : summary.bankBalance,
+        bounds,
+        breakdown: accounts.map((a) => ({
+          label: String(a.account_name),
+          amount: Number(a.current_balance || 0),
+          sign: "+",
+        })),
+        sourceTransactions: [],
+      };
+    }
+    case "outstandingDues":
+      return {
+        kpiKey,
+        title: "Outstanding Dues",
+        formula: "Accounts Receivable + Accounts Payable",
+        value: summary.outstandingDues,
+        bounds,
+        breakdown: [
+          { label: "Accounts Receivable (To Collect)", amount: summary.accountsReceivable, sign: "+" },
+          { label: "Accounts Payable (To Pay)", amount: summary.accountsPayable, sign: "+" },
+          { label: "Total Outstanding Dues", amount: summary.outstandingDues, sign: "=" },
+        ],
+        sourceTransactions: recentSales(),
+      };
+  }
 }

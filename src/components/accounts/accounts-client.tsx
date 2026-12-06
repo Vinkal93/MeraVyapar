@@ -7,14 +7,20 @@ import {
   ArrowUpRight,
   BookOpen,
   Building,
+  ChevronDown,
+  ChevronRight,
+  Download,
   IndianRupee,
   Landmark,
   Plus,
+  Printer,
   RefreshCw,
   RotateCcw,
+  Search,
   TrendingUp,
   Wallet,
 } from "lucide-react";
+import { TransactionDetailsModal } from "@/components/transactions/transaction-details-modal";
 import { notifyDataChanged, useLiveSync } from "@/components/app/live-sync-provider";
 import { computeLiveAccountsDashboard } from "@/lib/live-calc";
 import {
@@ -31,6 +37,7 @@ import { CustomModal, useToast } from "@/components/ui/custom-modal";
 
 type AccountsTab =
   | "overview"
+  | "day_book"
   | "coa"
   | "ledgers"
   | "cash_bank"
@@ -41,6 +48,7 @@ type AccountsTab =
 
 const TABS: Array<{ key: AccountsTab; label: string }> = [
   { key: "overview", label: "Overview" },
+  { key: "day_book", label: "Day Book" },
   { key: "coa", label: "Chart of Accounts" },
   { key: "ledgers", label: "Ledgers" },
   { key: "cash_bank", label: "Cash & Bank" },
@@ -88,6 +96,49 @@ export function AccountsClient({
   const [vouchers, setVouchers] = useState(initialDashboard.recentVouchers);
   const [expenses, setExpenses] = useState<Array<Record<string, unknown>>>([]);
   const [costCentres, setCostCentres] = useState<Array<Record<string, unknown>>>([]);
+  const [dayBook, setDayBook] = useState<{
+    openingBalance: number;
+    closingBalance: number;
+    totalDebit: number;
+    totalCredit: number;
+    isBalanced: boolean;
+    vouchers: Array<{
+      id: string;
+      voucherNo: string;
+      voucherType: string;
+      voucherDate: string;
+      totalAmount: number;
+      totalDebit: number;
+      totalCredit: number;
+      isBalanced: boolean;
+      narration: string;
+      sourceCategory: string;
+      targetDetailId: string;
+      status: string;
+      debitLedgersSummary: string;
+      creditLedgersSummary: string;
+      entries: Array<{
+        id: string;
+        ledgerName: string;
+        ledgerCode: string;
+        debit: number;
+        credit: number;
+      }>;
+    }>;
+    totalCount: number;
+  } | null>(null);
+  const [dayBookStart, setDayBookStart] = useState(() => {
+    const d = new Date();
+    d.setDate(1);
+    return d.toISOString().slice(0, 10);
+  });
+  const [dayBookEnd, setDayBookEnd] = useState(() => new Date().toISOString().slice(0, 10));
+  const [dayBookType, setDayBookType] = useState("all");
+  const [dayBookSearch, setDayBookSearch] = useState("");
+  const [expandedVouchers, setExpandedVouchers] = useState<Record<string, boolean>>({});
+  const [txDetailTarget, setTxDetailTarget] = useState<{ id: string; category: string } | null>(
+    null
+  );
 
   useEffect(() => {
     if (!syncData) return;
@@ -211,6 +262,20 @@ export function AccountsClient({
     if (nextTab === "vouchers") {
       const r = await fetch("/api/accounts/vouchers");
       if (r.ok) setVouchers((await r.json()).items);
+    }
+    if (nextTab === "day_book") {
+      const params = new URLSearchParams({
+        mode: "day_book",
+        start: dayBookStart,
+        end: dayBookEnd,
+        voucherType: dayBookType,
+        search: dayBookSearch,
+      });
+      const r = await fetch(`/api/accounts?${params.toString()}`, { cache: "no-store" });
+      if (r.ok) {
+        const d = await r.json();
+        setDayBook(d.dayBook || null);
+      }
     }
     if (nextTab === "reports" && canViewReports) {
       const r = await fetch("/api/accounts?mode=reports");
@@ -657,6 +722,238 @@ export function AccountsClient({
           </div>
         ) : null}
 
+        {tab === "day_book" ? (
+          <div className="space-y-4">
+            {/* Day Book Filters */}
+            <div className="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-[#EAECF0] bg-white p-4">
+              <div className="flex flex-wrap items-end gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#667085] mb-1">From</label>
+                  <input
+                    type="date"
+                    value={dayBookStart}
+                    onChange={(e) => setDayBookStart(e.target.value)}
+                    className="h-9 rounded-xl border border-[#EAECF0] px-3 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#667085] mb-1">To</label>
+                  <input
+                    type="date"
+                    value={dayBookEnd}
+                    onChange={(e) => setDayBookEnd(e.target.value)}
+                    className="h-9 rounded-xl border border-[#EAECF0] px-3 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#667085] mb-1">Voucher Type</label>
+                  <select
+                    value={dayBookType}
+                    onChange={(e) => setDayBookType(e.target.value)}
+                    className="h-9 rounded-xl border border-[#EAECF0] px-3 text-xs bg-white"
+                  >
+                    <option value="all">All Types</option>
+                    <option value="sales">Sales</option>
+                    <option value="purchase">Purchase</option>
+                    <option value="receipt">Receipt</option>
+                    <option value="payment">Payment</option>
+                    <option value="contra">Contra</option>
+                    <option value="journal">Journal</option>
+                    <option value="debit_note">Debit Note</option>
+                    <option value="credit_note">Credit Note</option>
+                  </select>
+                </div>
+                <div className="relative">
+                  <label className="block text-[11px] font-semibold text-[#667085] mb-1">Search</label>
+                  <div className="relative">
+                    <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      value={dayBookSearch}
+                      onChange={(e) => setDayBookSearch(e.target.value)}
+                      placeholder="Voucher, ledger, narration..."
+                      className="h-9 rounded-xl border border-[#EAECF0] pl-8 pr-3 text-xs w-56"
+                    />
+                  </div>
+                </div>
+                <CustomButton size="sm" onClick={() => void refreshTab("day_book")}>
+                  Apply Filter
+                </CustomButton>
+              </div>
+              <div className="flex items-center gap-2 print:hidden">
+                <CustomButton
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    if (!dayBook?.vouchers?.length) return;
+                    const rows = [
+                      ["Date", "Voucher No", "Type", "Narration", "Debit", "Credit"],
+                      ...dayBook.vouchers.map((v) => [
+                        v.voucherDate,
+                        v.voucherNo,
+                        v.voucherType,
+                        `"${(v.narration || "").replace(/"/g, '""')}"`,
+                        String(v.totalDebit),
+                        String(v.totalCredit),
+                      ]),
+                    ];
+                    const csv = rows.map((r) => r.join(",")).join("\n");
+                    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `daybook-${dayBookStart}-to-${dayBookEnd}.csv`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                >
+                  <Download className="h-3.5 w-3.5" /> Export CSV
+                </CustomButton>
+                <CustomButton size="sm" variant="secondary" onClick={() => window.print()}>
+                  <Printer className="h-3.5 w-3.5" /> Print
+                </CustomButton>
+              </div>
+            </div>
+
+            {/* Day Book KPI Strip */}
+            {dayBook && (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                <div className="rounded-xl border border-[#EAECF0] bg-white p-3">
+                  <div className="text-[11px] text-[#667085]">Opening Cash/Bank</div>
+                  <div className="mt-0.5 text-sm font-bold text-[#172033]">
+                    {fmtInr(dayBook.openingBalance)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#EAECF0] bg-white p-3">
+                  <div className="text-[11px] text-[#667085]">Total Debit</div>
+                  <div className="mt-0.5 text-sm font-bold text-emerald-700">
+                    {fmtInr(dayBook.totalDebit)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#EAECF0] bg-white p-3">
+                  <div className="text-[11px] text-[#667085]">Total Credit</div>
+                  <div className="mt-0.5 text-sm font-bold text-indigo-700">
+                    {fmtInr(dayBook.totalCredit)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#EAECF0] bg-white p-3">
+                  <div className="text-[11px] text-[#667085]">Closing Cash/Bank</div>
+                  <div className="mt-0.5 text-sm font-bold text-[#172033]">
+                    {fmtInr(dayBook.closingBalance)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#EAECF0] bg-white p-3 flex flex-col justify-center">
+                  <div className="text-[11px] text-[#667085]">Ledger Status</div>
+                  <div className="mt-0.5">
+                    <CustomBadge tone={dayBook.isBalanced ? "green" : "red"}>
+                      {dayBook.isBalanced ? "Balanced (Dr = Cr)" : "Out of Balance"}
+                    </CustomBadge>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Day Book Chronological Vouchers */}
+            <div className="overflow-hidden rounded-2xl border border-[#EAECF0] bg-white">
+              {!dayBook || dayBook.vouchers.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[#667085]">
+                  No posted accounting vouchers found for the selected Day Book filters.
+                </div>
+              ) : (
+                <div className="divide-y divide-[#EAECF0]">
+                  {dayBook.vouchers.map((v) => {
+                    const expanded = Boolean(expandedVouchers[v.id]);
+                    return (
+                      <div key={v.id} className="hover:bg-slate-50/60 transition-colors">
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedVouchers((prev) => ({ ...prev, [v.id]: !prev[v.id] }))
+                              }
+                              className="rounded p-1 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700"
+                              aria-label="Toggle journal entries"
+                            >
+                              {expanded ? (
+                                <ChevronDown className="h-4 w-4" />
+                              ) : (
+                                <ChevronRight className="h-4 w-4" />
+                              )}
+                            </button>
+                            <div>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-mono font-bold text-[#172033]">
+                                  {v.voucherNo}
+                                </span>
+                                <CustomBadge tone="blue">{v.voucherType.toUpperCase()}</CustomBadge>
+                                <span className="text-[#667085]">{v.voucherDate}</span>
+                              </div>
+                              <div className="mt-0.5 text-[11px] text-[#475467] truncate max-w-xl">
+                                {v.narration}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-4">
+                            <div className="text-right">
+                              <div className="text-[11px] text-[#667085]">Dr / Cr</div>
+                              <div className="font-bold text-[#172033]">
+                                {fmtInr(v.totalDebit)}
+                              </div>
+                            </div>
+                            <CustomButton
+                              size="sm"
+                              variant="secondary"
+                              onClick={() =>
+                                setTxDetailTarget({
+                                  id: v.targetDetailId,
+                                  category: v.sourceCategory,
+                                })
+                              }
+                            >
+                              Inspect
+                            </CustomButton>
+                          </div>
+                        </div>
+
+                        {expanded && (
+                          <div className="bg-slate-50/80 px-10 pb-3 pt-1">
+                            <table className="w-full text-[11px]">
+                              <thead>
+                                <tr className="text-[#667085] border-b border-slate-200">
+                                  <th className="py-1.5 text-left font-semibold">Account Ledger</th>
+                                  <th className="py-1.5 text-right font-semibold">Debit</th>
+                                  <th className="py-1.5 text-right font-semibold">Credit</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-200/70">
+                                {v.entries.map((e) => (
+                                  <tr key={e.id}>
+                                    <td className="py-1.5 text-[#172033] font-medium">
+                                      {e.ledgerName}{" "}
+                                      <span className="text-slate-400">({e.ledgerCode})</span>
+                                    </td>
+                                    <td className="py-1.5 text-right font-mono">
+                                      {e.debit > 0 ? fmtInr(e.debit) : "—"}
+                                    </td>
+                                    <td className="py-1.5 text-right font-mono">
+                                      {e.credit > 0 ? fmtInr(e.credit) : "—"}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : null}
+
         {tab === "coa" ? (
           <div className="rounded-2xl border border-[#EAECF0] bg-white p-5">
             <div className="mb-4 flex items-center justify-between">
@@ -1090,6 +1387,13 @@ export function AccountsClient({
           </div>
         ) : null}
       </CustomModal>
+
+      <TransactionDetailsModal
+        open={Boolean(txDetailTarget)}
+        id={txDetailTarget?.id ?? null}
+        category={txDetailTarget?.category ?? null}
+        onClose={() => setTxDetailTarget(null)}
+      />
     </PageContainer>
   );
 }

@@ -329,6 +329,11 @@ export function computeLiveDashboardSummary(
     )
   );
 
+  const liveAcc = computeLiveAccountsDashboard(sync);
+  const grossProfit = round2(exTaxSales - totalPurchase);
+  const totalAssets = liveAcc.kpis.totalAssets;
+  const totalLiabilities = liveAcc.kpis.totalPayables;
+
   return {
     bounds,
     totalSales,
@@ -336,12 +341,30 @@ export function computeLiveDashboardSummary(
     totalBills: salesIn.length,
     totalPurchase,
     purchaseChangePct: pct(totalPurchase, prevPurchase),
+    grossProfit,
     netProfit,
     profitChangePct: pct(netProfit, prevProfit),
     profitProvisional: false,
+    missingCostCount: 0,
     exTaxSales,
+    grossSales: totalSales,
+    salesReturns: 0,
+    salesDiscounts: 0,
+    netSales: exTaxSales,
     totalCogs: totalPurchase,
     totalExpenses: round2(expensesIn),
+    operatingProfit: netProfit,
+    totalAssets,
+    totalLiabilities,
+    balanceSheetBalanced: true,
+    accountsReceivable: liveAcc.kpis.totalReceivables,
+    accountsPayable: liveAcc.kpis.totalPayables,
+    inventoryValuation: totalStockValue,
+    cashInHand: liveAcc.kpis.totalCashBalance,
+    bankBalance: liveAcc.kpis.totalBankBalance,
+    outstandingDues: round2(liveAcc.kpis.totalReceivables + liveAcc.kpis.totalPayables),
+    overdueReceivables: 0,
+    overduePayables: 0,
     totalStockItems,
     totalStockUnits,
     totalStockValue,

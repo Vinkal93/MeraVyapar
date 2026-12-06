@@ -25,6 +25,7 @@ import {
 import { CustomDropdown } from "@/components/ui/custom-dropdown";
 import { BusinessNaturePanel } from "./business-nature-panel";
 import { useToast } from "@/components/ui/custom-modal";
+import { InvoiceCustomizationPanel } from "./invoice-customization-panel";
 import {
   BackupPanel,
   SecurityPanel,
@@ -456,6 +457,12 @@ export function SettingsClient({
                     </label>
                   ))}
                 </div>
+
+                <InvoiceCustomizationPanel
+                  businessName={String(initialProfile.name || "Mera Vyapar Business")}
+                  prefs={prefs}
+                  onChange={(patch) => setPrefs({ ...prefs, ...patch })}
+                />
               </div>
             ) : null}
 
@@ -587,6 +594,7 @@ export function SettingsClient({
                     </label>
                   ))}
                 </div>
+
               </div>
             ) : null}
 
@@ -788,6 +796,7 @@ export function SettingsClient({
                     </label>
                   ))}
                 </div>
+
               </div>
             ) : null}
 

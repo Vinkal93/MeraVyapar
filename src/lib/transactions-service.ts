@@ -362,6 +362,44 @@ export function getTransactionDetails(
         )
         .get(id, businessId) as Record<string, unknown> | undefined) || null;
     sourceTypes = ["supplier_payment"];
+  } else if (category === "sales_return") {
+    header =
+      (db
+        .prepare(
+          `SELECT sr.*, si.invoice_no, si.customer_id, si.customer_name
+           FROM sales_returns sr
+           LEFT JOIN sales_invoices si ON si.id = sr.invoice_id
+           WHERE sr.id = ? AND sr.business_id = ?`
+        )
+        .get(id, businessId) as Record<string, unknown> | undefined) || null;
+    items = db
+      .prepare(
+        `SELECT sri.*, si.product_name, si.sku, si.unit
+         FROM sales_return_items sri
+         LEFT JOIN sales_items si ON si.id = sri.sales_item_id
+         WHERE sri.return_id = ?`
+      )
+      .all(id) as Array<Record<string, unknown>>;
+    sourceTypes = ["sales_return"];
+  } else if (category === "purchase_return") {
+    header =
+      (db
+        .prepare(
+          `SELECT pr.*, pi.bill_no, pi.supplier_id, pi.supplier_name
+           FROM purchase_returns pr
+           LEFT JOIN purchase_invoices pi ON pi.id = pr.purchase_id
+           WHERE pr.id = ? AND pr.business_id = ?`
+        )
+        .get(id, businessId) as Record<string, unknown> | undefined) || null;
+    items = db
+      .prepare(
+        `SELECT pri.*, pi.product_name, pi.sku, pi.unit
+         FROM purchase_return_items pri
+         LEFT JOIN purchase_items pi ON pi.id = pri.purchase_item_id
+         WHERE pri.return_id = ?`
+      )
+      .all(id) as Array<Record<string, unknown>>;
+    sourceTypes = ["purchase_return"];
   } else if (category === "voucher") {
     header =
       (db
@@ -372,14 +410,16 @@ export function getTransactionDetails(
       (db
         .prepare("SELECT * FROM expenses WHERE id = ? AND business_id = ?")
         .get(id, businessId) as Record<string, unknown> | undefined) || null;
+    sourceTypes = ["expense"];
   }
 
   let ledgerEntries: Array<Record<string, unknown>> = [];
   if (category === "voucher") {
     ledgerEntries = db
       .prepare(
-        `SELECT e.*, l.name as ledger_name, l.code as ledger_code
+        `SELECT e.*, l.name as ledger_name, l.code as ledger_code, v.voucher_no, v.status as voucher_status
          FROM accounting_entries e
+         JOIN accounting_vouchers v ON v.id = e.voucher_id
          JOIN account_ledgers l ON l.id = e.ledger_id
          WHERE e.voucher_id = ? AND e.business_id = ?`
       )
@@ -397,10 +437,69 @@ export function getTransactionDetails(
       .all(businessId, ...sourceTypes, id) as Array<Record<string, unknown>>;
   }
 
+  let paymentHistory: Array<Record<string, unknown>> = [];
+  if (category === "sale" && header?.customer_id) {
+    paymentHistory = db
+      .prepare(
+        `SELECT id, amount, payment_method, deposit_account, reference_no, payment_date, notes
+         FROM customer_payments
+         WHERE business_id = ? AND customer_id = ?
+         ORDER BY payment_date DESC, created_at DESC LIMIT 20`
+      )
+      .all(businessId, String(header.customer_id)) as Array<Record<string, unknown>>;
+  } else if (category === "purchase" && header?.supplier_id) {
+    paymentHistory = db
+      .prepare(
+        `SELECT id, amount, payment_method, source_account, reference_no, payment_date, notes
+         FROM supplier_payments
+         WHERE business_id = ? AND supplier_id = ?
+         ORDER BY payment_date DESC, created_at DESC LIMIT 20`
+      )
+      .all(businessId, String(header.supplier_id)) as Array<Record<string, unknown>>;
+  }
+
+  const inventoryMovements = db
+    .prepare(
+      `SELECT sm.id, sm.product_id, p.name as product_name, p.sku, sm.movement_type,
+              sm.quantity, sm.unit, sm.previous_qty, sm.resulting_qty, sm.notes, sm.created_at
+       FROM stock_movements sm
+       JOIN products p ON p.id = sm.product_id
+       WHERE sm.business_id = ? AND sm.reference_id = ?
+       ORDER BY sm.created_at ASC`
+    )
+    .all(businessId, id) as Array<Record<string, unknown>>;
+
+  const auditLogs = db
+    .prepare(
+      `SELECT id, user_name as actor_name, user_role as actor_role, action_type as action,
+              entity_type, entity_id, description as reason, created_at
+       FROM audit_logs
+       WHERE business_id = ? AND entity_id = ?
+       ORDER BY created_at DESC LIMIT 10`
+    )
+    .all(businessId, id) as Array<Record<string, unknown>>;
+
+  let totalDebitPaise = 0;
+  let totalCreditPaise = 0;
+  for (const e of ledgerEntries) {
+    totalDebitPaise += Number(e.debit_paise ?? Math.round(Number(e.debit || 0) * 100));
+    totalCreditPaise += Number(e.credit_paise ?? Math.round(Number(e.credit || 0) * 100));
+  }
+
   return {
+    category,
     header: header ? { ...header } : null,
     items: items.map((i) => ({ ...i })),
+    paymentHistory: paymentHistory.map((p) => ({ ...p })),
+    inventoryMovements: inventoryMovements.map((m) => ({ ...m })),
     ledgerEntries: ledgerEntries.map((e) => ({ ...e })),
+    journalSummary: {
+      totalDebit: roundMoney(totalDebitPaise / 100),
+      totalCredit: roundMoney(totalCreditPaise / 100),
+      isBalanced: totalDebitPaise === totalCreditPaise,
+      entryCount: ledgerEntries.length,
+    },
+    auditLogs: auditLogs.map((a) => ({ ...a })),
   };
 }
 

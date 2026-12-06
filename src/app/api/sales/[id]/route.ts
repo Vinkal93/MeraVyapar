@@ -1,4 +1,4 @@
-import { withFirestoreFlush } from "@/lib/db";
+import { getDb, withFirestoreFlush } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { assertPermission, getSessionContext } from "@/lib/auth";
 import {
@@ -23,7 +23,37 @@ export async function GET(
   if (!details) {
     return NextResponse.json({ error: "Invoice not found." }, { status: 404 });
   }
-  return NextResponse.json(details);
+  const prefs = getDb()
+    .prepare(
+      `SELECT invoice_template_id, invoice_primary_color, invoice_secondary_color, invoice_paper_size,
+              show_hsn, show_tax_breakdown, show_bank_details, show_upi_qr, show_signature,
+              invoice_footer, default_terms, bank_name, account_number, ifsc, upi_id
+       FROM business_preferences WHERE business_id = ?`
+    )
+    .get(ctx.activeBusiness.id) as Record<string, unknown> | undefined;
+
+  return NextResponse.json({
+    ...details,
+    customization: prefs
+      ? {
+          templateId: prefs.invoice_template_id,
+          primaryColor: prefs.invoice_primary_color,
+          secondaryColor: prefs.invoice_secondary_color,
+          paperSize: prefs.invoice_paper_size,
+          showHsn: Boolean(prefs.show_hsn ?? 1),
+          showTaxBreakdown: Boolean(prefs.show_tax_breakdown ?? 1),
+          showBankDetails: Boolean(prefs.show_bank_details ?? 0),
+          showUpiQr: Boolean(prefs.show_upi_qr ?? 0),
+          showSignature: Boolean(prefs.show_signature ?? 1),
+          footerText: prefs.invoice_footer,
+          termsText: prefs.default_terms,
+          bankName: prefs.bank_name,
+          accountNumber: prefs.account_number,
+          ifsc: prefs.ifsc,
+          upiId: prefs.upi_id,
+        }
+      : undefined,
+  });
 }
 
 export async function POST(

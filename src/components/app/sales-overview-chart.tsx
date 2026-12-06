@@ -15,6 +15,7 @@ const CHART_FILTER_OPTIONS: DropdownOption<DateRangePreset>[] = [
   { value: "thisMonth", label: "This Month" },
   { value: "lastMonth", label: "Last Month" },
   { value: "thisYear", label: "This Year" },
+  { value: "thisFinancialYear", label: "This Financial Year" },
   { value: "custom", label: "Custom Range" },
 ];
 

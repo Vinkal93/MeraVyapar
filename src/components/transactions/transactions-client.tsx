@@ -11,6 +11,7 @@ import {
   PageHeading,
 } from "@/components/ui/primitives";
 import { CustomModal, useToast } from "@/components/ui/custom-modal";
+import { TransactionDetailsModal } from "@/components/transactions/transaction-details-modal";
 import type {
   UnifiedTransactionCategory,
   UnifiedTransactionItem,
@@ -257,77 +258,12 @@ export function TransactionsClient({
       </div>
 
       {/* VIEW DETAILS MODAL */}
-      <CustomModal
+      <TransactionDetailsModal
         open={Boolean(detailTarget)}
+        id={detailTarget?.id ?? null}
+        category={detailTarget?.category ?? null}
         onClose={() => setDetailTarget(null)}
-        title={detailTarget ? `${detailTarget.referenceNo} — Details` : "Transaction Details"}
-        maxWidthClass="max-w-2xl"
-      >
-        {detailTarget && (
-          <div className="space-y-4 text-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F7F8FA] p-3.5">
-              <div>
-                <p className="font-semibold text-[#172033]">{detailTarget.partyOrTitle}</p>
-                <p className="text-xs text-[#667085]">
-                  {detailTarget.date} • {detailTarget.type.replace(/_/g, " ").toUpperCase()}
-                </p>
-              </div>
-              <p className="text-lg font-bold text-[#172033]">
-                ₹{Math.round(detailTarget.amount).toLocaleString("en-IN")}
-              </p>
-            </div>
-
-            {loadingDetail ? (
-              <p className="text-xs text-[#667085]">Loading line items & ledger entries...</p>
-            ) : (
-              <>
-                {detailData && detailData.items.length > 0 && (
-                  <div>
-                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#667085]">
-                      Line Items
-                    </p>
-                    <div className="divide-y divide-[#EAECF0] rounded-xl border border-[#EAECF0]">
-                      {detailData.items.map((it, idx) => (
-                        <div key={idx} className="flex items-center justify-between px-3 py-2 text-xs">
-                          <span className="font-medium text-[#172033]">
-                            {String(it.product_name || "")} × {String(it.quantity || 0)}
-                          </span>
-                          <span className="font-semibold">
-                            ₹{Math.round(Number(it.line_total || 0)).toLocaleString("en-IN")}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {detailData && detailData.ledgerEntries.length > 0 && (
-                  <div>
-                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#667085]">
-                      Double-Entry Accounting Impact
-                    </p>
-                    <div className="divide-y divide-[#EAECF0] rounded-xl border border-[#EAECF0]">
-                      {detailData.ledgerEntries.map((ent, idx) => (
-                        <div key={idx} className="flex items-center justify-between px-3 py-2 text-xs">
-                          <span className="font-medium text-[#172033]">
-                            {String(ent.ledger_name || "")}{" "}
-                            <span className="text-[#667085]">({String(ent.ledger_code || "")})</span>
-                          </span>
-                          <span className="font-mono font-semibold">
-                            {Number(ent.debit || 0) > 0
-                              ? `Dr ₹${Number(ent.debit).toLocaleString("en-IN")}`
-                              : `Cr ₹${Number(ent.credit).toLocaleString("en-IN")}`}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        )}
-      </CustomModal>
+      />
 
       {/* CONFIRM DELETE MODAL */}
       <CustomModal

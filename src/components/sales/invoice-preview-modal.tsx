@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Download, Printer } from "lucide-react";
-import { downloadInvoicePdf } from "@/lib/pdf-invoice";
+import { downloadInvoicePdf, type InvoiceCustomizationOptions } from "@/lib/pdf-invoice";
 import { CustomModal } from "@/components/ui/custom-modal";
 import {
   CustomButton,
@@ -59,6 +59,7 @@ interface InvoiceDetailPayload {
     payment_method: string;
     reference_no: string | null;
   }>;
+  customization?: InvoiceCustomizationOptions;
 }
 
 export function InvoicePreviewModal({

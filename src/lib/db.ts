@@ -644,6 +644,10 @@ function initSchema(db: DatabaseSync) {
       show_upi_qr INTEGER NOT NULL DEFAULT 0,
       show_signature INTEGER NOT NULL DEFAULT 1,
       invoice_footer TEXT NOT NULL DEFAULT 'This is a computer-generated invoice.',
+      invoice_template_id TEXT NOT NULL DEFAULT 'classic_business',
+      invoice_primary_color TEXT NOT NULL DEFAULT '#172033',
+      invoice_secondary_color TEXT NOT NULL DEFAULT '#3478F6',
+      invoice_paper_size TEXT NOT NULL DEFAULT 'A4',
       default_sales_doc_type TEXT NOT NULL DEFAULT 'tax_invoice',
       default_purchase_doc_type TEXT NOT NULL DEFAULT 'tax_invoice',
       default_payment_terms TEXT NOT NULL DEFAULT 'Due on Receipt',
@@ -1358,6 +1362,13 @@ function initSchema(db: DatabaseSync) {
     { name: "attributes_json", def: "TEXT NOT NULL DEFAULT '{}'" },
   ]);
 
+  ensureColumns(db, "business_preferences", [
+    { name: "invoice_template_id", def: "TEXT NOT NULL DEFAULT 'classic_business'" },
+    { name: "invoice_primary_color", def: "TEXT NOT NULL DEFAULT '#172033'" },
+    { name: "invoice_secondary_color", def: "TEXT NOT NULL DEFAULT '#3478F6'" },
+    { name: "invoice_paper_size", def: "TEXT NOT NULL DEFAULT 'A4'" },
+  ]);
+
   ensureColumns(db, "users", [
     { name: "status", def: "TEXT NOT NULL DEFAULT 'active'" },
     { name: "phone", def: "TEXT" },
@@ -1396,6 +1407,13 @@ function initSchema(db: DatabaseSync) {
     { name: "purchase_conversion_factor", def: "REAL NOT NULL DEFAULT 1" },
     { name: "sales_conversion_factor", def: "REAL NOT NULL DEFAULT 1" },
     { name: "attributes_json", def: "TEXT NOT NULL DEFAULT '{}'" },
+  ]);
+
+  ensureColumns(db, "business_preferences", [
+    { name: "invoice_template_id", def: "TEXT NOT NULL DEFAULT 'classic_business'" },
+    { name: "invoice_primary_color", def: "TEXT NOT NULL DEFAULT '#172033'" },
+    { name: "invoice_secondary_color", def: "TEXT NOT NULL DEFAULT '#3478F6'" },
+    { name: "invoice_paper_size", def: "TEXT NOT NULL DEFAULT 'A4'" },
   ]);
 
   ensureColumns(db, "subscription_payments", [

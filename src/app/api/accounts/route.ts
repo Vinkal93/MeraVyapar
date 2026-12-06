@@ -6,6 +6,7 @@ import {
   getAccountsDashboard,
   getBalanceSheet,
   getCashFlowStatement,
+  getDayBook,
   getProfitAndLoss,
   getTrialBalance,
   listCostCentres,
@@ -37,6 +38,20 @@ export async function GET(request: NextRequest) {
       profitAndLoss: getProfitAndLoss(businessId, start, end),
       balanceSheet: getBalanceSheet(businessId),
       cashFlow: getCashFlowStatement(businessId, start, end),
+    });
+  }
+
+  if (mode === "day_book") {
+    return NextResponse.json({
+      dayBook: getDayBook(businessId, {
+        startDate: start,
+        endDate: end,
+        voucherType: sp.get("voucherType") || "all",
+        ledgerId: sp.get("ledgerId") || "all",
+        search: sp.get("search") || "",
+        page: Number(sp.get("page") || 1),
+        pageSize: Number(sp.get("pageSize") || 50),
+      }),
     });
   }
 

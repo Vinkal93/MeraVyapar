@@ -1001,6 +1001,7 @@ export function getProfitAndLoss(
   startDate?: string,
   endDate?: string
 ) {
+  const db = getDb();
   const tb = getTrialBalance(businessId, startDate, endDate);
   let revenuePaise = 0;
   let cogsPaise = 0;
@@ -1019,16 +1020,99 @@ export function getProfitAndLoss(
     }
   }
 
+  const dateFilter = startDate && endDate ? "AND invoice_date BETWEEN ? AND ?" : "";
+  const billDateFilter = startDate && endDate ? "AND bill_date BETWEEN ? AND ?" : "";
+  const returnDateFilter = startDate && endDate ? "AND substr(created_at, 1, 10) BETWEEN ? AND ?" : "";
+  const dateParams = startDate && endDate ? [startDate, endDate] : [];
+
+  const salesMeta = db
+    .prepare(
+      `SELECT COALESCE(SUM(subtotal), 0) as gross_sales,
+              COALESCE(SUM(discount_amount), 0) as sales_discounts
+       FROM sales_invoices
+       WHERE business_id = ? AND status IN ('confirmed', 'paid', 'partial', 'unpaid') ${dateFilter}`
+    )
+    .get(businessId, ...dateParams) as { gross_sales: number; sales_discounts: number };
+
+  const salesRetRow = db
+    .prepare(
+      `SELECT COALESCE(SUM(refund_amount), 0) as total_returns
+       FROM sales_returns
+       WHERE business_id = ? ${returnDateFilter}`
+    )
+    .get(businessId, ...dateParams) as { total_returns: number };
+
+  const purchaseMeta = db
+    .prepare(
+      `SELECT COALESCE(SUM(subtotal), 0) as gross_purchases,
+              COALESCE(SUM(discount_amount), 0) as purchase_discounts
+       FROM purchase_invoices
+       WHERE business_id = ? AND status != 'cancelled' ${billDateFilter}`
+    )
+    .get(businessId, ...dateParams) as { gross_purchases: number; purchase_discounts: number };
+
+  const purRetRow = db
+    .prepare(
+      `SELECT COALESCE(SUM(refund_amount), 0) as total_returns
+       FROM purchase_returns
+       WHERE business_id = ? ${returnDateFilter}`
+    )
+    .get(businessId, ...dateParams) as { total_returns: number };
+
+  const closingInvRow = db
+    .prepare(
+      `SELECT COALESCE(SUM(stock_qty * COALESCE(cost_price, 0)), 0) as inv_val
+       FROM products
+       WHERE business_id = ? AND is_active = 1`
+    )
+    .get(businessId) as { inv_val: number };
+
+  const missingCostRow = db
+    .prepare(
+      `SELECT COUNT(*) as missing_cost_count
+       FROM sales_items si
+       JOIN sales_invoices inv ON inv.id = si.invoice_id
+       LEFT JOIN products p ON p.id = si.product_id
+       WHERE inv.business_id = ?
+         AND inv.status IN ('confirmed', 'paid', 'partial', 'unpaid')
+         ${dateFilter ? "AND inv.invoice_date BETWEEN ? AND ?" : ""}
+         AND COALESCE(p.cost_price, 0) <= 0`
+    )
+    .get(businessId, ...dateParams) as { missing_cost_count: number };
+
   const grossProfitPaise = revenuePaise - cogsPaise;
-  const netProfitPaise = grossProfitPaise + operatingIncomePaise - operatingExpensePaise;
+  const operatingProfitPaise = grossProfitPaise + operatingIncomePaise - operatingExpensePaise;
+  const netProfitPaise = operatingProfitPaise;
 
   return {
     revenue: fromPaise(revenuePaise),
+    grossSales: fromPaise(toPaise(salesMeta.gross_sales)),
+    salesReturns: fromPaise(toPaise(salesRetRow.total_returns)),
+    salesDiscounts: fromPaise(toPaise(salesMeta.sales_discounts)),
+    netSales: fromPaise(revenuePaise),
+    grossPurchases: fromPaise(toPaise(purchaseMeta.gross_purchases)),
+    purchaseReturns: fromPaise(toPaise(purRetRow.total_returns)),
+    purchaseDiscounts: fromPaise(toPaise(purchaseMeta.purchase_discounts)),
+    netPurchases: fromPaise(
+      Math.max(
+        0,
+        toPaise(purchaseMeta.gross_purchases) -
+          toPaise(purchaseMeta.purchase_discounts) -
+          toPaise(purRetRow.total_returns)
+      )
+    ),
+    openingInventory: 0,
+    closingInventory: fromPaise(toPaise(closingInvRow.inv_val)),
     cogs: fromPaise(cogsPaise),
     grossProfit: fromPaise(grossProfitPaise),
     operatingIncome: fromPaise(operatingIncomePaise),
     operatingExpenses: fromPaise(operatingExpensePaise),
+    operatingProfit: fromPaise(operatingProfitPaise),
+    nonOperatingIncome: 0,
+    nonOperatingExpenses: 0,
     netProfit: fromPaise(netProfitPaise),
+    missingCostCount: Number(missingCostRow.missing_cost_count ?? 0),
+    profitProvisional: Number(missingCostRow.missing_cost_count ?? 0) > 0,
     incomeLedgers: tb.rows.filter((r) => r.primaryGroup === "income"),
     expenseLedgers: tb.rows.filter((r) => r.primaryGroup === "expenses"),
   };
@@ -1166,5 +1250,280 @@ export function getAccountsDashboard(businessId: string) {
     },
     cashBankAccounts: cbAccounts,
     recentVouchers,
+  };
+}
+
+function mapSourceCategory(sourceType: string | null): string {
+  if (!sourceType) return "voucher";
+  if (sourceType === "sales_invoice" || sourceType === "sales_invoice_cogs") return "sale";
+  if (sourceType === "purchase_invoice") return "purchase";
+  if (sourceType === "customer_payment") return "customer_payment";
+  if (sourceType === "supplier_payment") return "supplier_payment";
+  if (sourceType === "sales_return") return "sales_return";
+  if (sourceType === "purchase_return") return "purchase_return";
+  if (sourceType === "expense") return "expense";
+  return "voucher";
+}
+
+export function getDayBook(
+  businessId: string,
+  filters?: {
+    startDate?: string;
+    endDate?: string;
+    voucherType?: string;
+    ledgerId?: string;
+    search?: string;
+    page?: number;
+    pageSize?: number;
+  }
+) {
+  const db = getDb();
+  initializeBusinessAccounting(db, businessId);
+
+  const cbAccounts = listCashBankAccounts(businessId);
+  const cbLedgerIds = cbAccounts.map((a) => String(a.ledger_id));
+  const cbOpeningPaise = cbAccounts.reduce((acc, a) => acc + toPaise(Number(a.opening_balance || 0)), 0);
+
+  let openingBeforePeriodPaise = cbOpeningPaise;
+  if (filters?.startDate && cbLedgerIds.length > 0) {
+    const ph = cbLedgerIds.map(() => "?").join(",");
+    const preRow = db
+      .prepare(
+        `SELECT COALESCE(SUM(e.debit_paise - e.credit_paise), 0) as net_paise
+         FROM accounting_entries e
+         JOIN accounting_vouchers v ON v.id = e.voucher_id
+         WHERE e.business_id = ?
+           AND e.ledger_id IN (${ph})
+           AND v.status IN ('posted', 'reversed')
+           AND e.entry_date < ?`
+      )
+      .get(businessId, ...cbLedgerIds, filters.startDate) as { net_paise: number };
+    openingBeforePeriodPaise += Number(preRow.net_paise || 0);
+  }
+
+  let periodCashNetPaise = 0;
+  if (cbLedgerIds.length > 0) {
+    const ph = cbLedgerIds.map(() => "?").join(",");
+    const cashWhere = [
+      "e.business_id = ?",
+      `e.ledger_id IN (${ph})`,
+      "v.status IN ('posted', 'reversed')",
+    ];
+    const cashParams: Array<string> = [businessId, ...cbLedgerIds];
+    if (filters?.startDate && filters?.endDate) {
+      cashWhere.push("e.entry_date BETWEEN ? AND ?");
+      cashParams.push(filters.startDate, filters.endDate);
+    } else if (filters?.startDate) {
+      cashWhere.push("e.entry_date >= ?");
+      cashParams.push(filters.startDate);
+    } else if (filters?.endDate) {
+      cashWhere.push("e.entry_date <= ?");
+      cashParams.push(filters.endDate);
+    }
+    const periodRow = db
+      .prepare(
+        `SELECT COALESCE(SUM(e.debit_paise - e.credit_paise), 0) as net_paise
+         FROM accounting_entries e
+         JOIN accounting_vouchers v ON v.id = e.voucher_id
+         WHERE ${cashWhere.join(" AND ")}`
+      )
+      .get(...cashParams) as { net_paise: number };
+    periodCashNetPaise = Number(periodRow.net_paise || 0);
+  }
+
+  const where = ["v.business_id = ?", "v.status IN ('posted', 'reversed')"];
+  const params: Array<string | number> = [businessId];
+
+  if (filters?.startDate && filters?.endDate) {
+    where.push("v.voucher_date BETWEEN ? AND ?");
+    params.push(filters.startDate, filters.endDate);
+  } else if (filters?.startDate) {
+    where.push("v.voucher_date >= ?");
+    params.push(filters.startDate);
+  } else if (filters?.endDate) {
+    where.push("v.voucher_date <= ?");
+    params.push(filters.endDate);
+  }
+
+  if (filters?.voucherType && filters.voucherType !== "all") {
+    where.push("v.voucher_type = ?");
+    params.push(filters.voucherType);
+  }
+
+  if (filters?.ledgerId && filters.ledgerId !== "all") {
+    where.push(
+      "EXISTS (SELECT 1 FROM accounting_entries e2 WHERE e2.voucher_id = v.id AND e2.ledger_id = ?)"
+    );
+    params.push(filters.ledgerId);
+  }
+
+  if (filters?.search?.trim()) {
+    const q = `%${filters.search.trim()}%`;
+    where.push(
+      "(v.voucher_no LIKE ? OR COALESCE(v.narration, '') LIKE ? OR COALESCE(v.reference_no, '') LIKE ? OR EXISTS (SELECT 1 FROM accounting_entries e3 JOIN account_ledgers l3 ON l3.id = e3.ledger_id WHERE e3.voucher_id = v.id AND l3.name LIKE ?))"
+    );
+    params.push(q, q, q, q);
+  }
+
+  const allVouchers = db
+    .prepare(
+      `SELECT v.id, v.voucher_no, v.voucher_type, v.voucher_date, v.total_amount,
+              v.narration, v.reference_no, v.source_type, v.source_id, v.status,
+              v.created_by_name, v.created_at
+       FROM accounting_vouchers v
+       WHERE ${where.join(" AND ")}
+       ORDER BY v.voucher_date ASC, v.created_at ASC`
+    )
+    .all(...params) as Array<{
+    id: string;
+    voucher_no: string;
+    voucher_type: string;
+    voucher_date: string;
+    total_amount: number;
+    narration: string | null;
+    reference_no: string | null;
+    source_type: string | null;
+    source_id: string | null;
+    status: string;
+    created_by_name: string | null;
+    created_at: string;
+  }>;
+
+  const voucherIds = allVouchers.map((v) => v.id);
+  const entriesByVoucher = new Map<
+    string,
+    Array<{
+      id: string;
+      ledgerId: string;
+      ledgerName: string;
+      ledgerCode: string;
+      debit: number;
+      credit: number;
+      debitPaise: number;
+      creditPaise: number;
+      narration: string | null;
+    }>
+  >();
+
+  if (voucherIds.length > 0) {
+    const ph = voucherIds.map(() => "?").join(",");
+    const entryRows = db
+      .prepare(
+        `SELECT e.id, e.voucher_id, e.ledger_id, l.name as ledger_name, l.code as ledger_code,
+                e.debit_paise, e.credit_paise, e.narration
+         FROM accounting_entries e
+         JOIN account_ledgers l ON l.id = e.ledger_id
+         WHERE e.business_id = ? AND e.voucher_id IN (${ph})
+         ORDER BY e.debit_paise DESC, l.name ASC`
+      )
+      .all(businessId, ...voucherIds) as Array<{
+      id: string;
+      voucher_id: string;
+      ledger_id: string;
+      ledger_name: string;
+      ledger_code: string;
+      debit_paise: number;
+      credit_paise: number;
+      narration: string | null;
+    }>;
+
+    for (const e of entryRows) {
+      const list = entriesByVoucher.get(e.voucher_id) || [];
+      list.push({
+        id: e.id,
+        ledgerId: e.ledger_id,
+        ledgerName: e.ledger_name,
+        ledgerCode: e.ledger_code,
+        debit: fromPaise(e.debit_paise),
+        credit: fromPaise(e.credit_paise),
+        debitPaise: e.debit_paise,
+        creditPaise: e.credit_paise,
+        narration: e.narration,
+      });
+      entriesByVoucher.set(e.voucher_id, list);
+    }
+  }
+
+  let totalDebitPaise = 0;
+  let totalCreditPaise = 0;
+  const dailyMap = new Map<string, { debitPaise: number; creditPaise: number; count: number }>();
+
+  const enrichedVouchers = allVouchers.map((v) => {
+    const entries = entriesByVoucher.get(v.id) || [];
+    const vDebitPaise = entries.reduce((acc, e) => acc + e.debitPaise, 0);
+    const vCreditPaise = entries.reduce((acc, e) => acc + e.creditPaise, 0);
+    totalDebitPaise += vDebitPaise;
+    totalCreditPaise += vCreditPaise;
+
+    const dayAgg = dailyMap.get(v.voucher_date) || { debitPaise: 0, creditPaise: 0, count: 0 };
+    dayAgg.debitPaise += vDebitPaise;
+    dayAgg.creditPaise += vCreditPaise;
+    dayAgg.count += 1;
+    dailyMap.set(v.voucher_date, dayAgg);
+
+    const debitSummary = entries
+      .filter((e) => e.debitPaise > 0)
+      .map((e) => e.ledgerName)
+      .join(", ");
+    const creditSummary = entries
+      .filter((e) => e.creditPaise > 0)
+      .map((e) => e.ledgerName)
+      .join(", ");
+
+    return {
+      id: v.id,
+      voucherNo: v.voucher_no,
+      voucherType: v.voucher_type,
+      voucherDate: v.voucher_date,
+      totalAmount: Number(v.total_amount || fromPaise(vDebitPaise)),
+      totalDebit: fromPaise(vDebitPaise),
+      totalCredit: fromPaise(vCreditPaise),
+      isBalanced: vDebitPaise === vCreditPaise,
+      narration: v.narration || `${debitSummary} → ${creditSummary}`,
+      referenceNo: v.reference_no,
+      sourceType: v.source_type,
+      sourceId: v.source_id,
+      sourceCategory: mapSourceCategory(v.source_type),
+      targetDetailId: v.source_id || v.id,
+      status: v.status,
+      createdByName: v.created_by_name,
+      createdAt: v.created_at,
+      debitLedgersSummary: debitSummary,
+      creditLedgersSummary: creditSummary,
+      entries: entries.map((e) => ({
+        id: e.id,
+        ledgerId: e.ledgerId,
+        ledgerName: e.ledgerName,
+        ledgerCode: e.ledgerCode,
+        debit: e.debit,
+        credit: e.credit,
+        narration: e.narration,
+      })),
+    };
+  });
+
+  const page = Math.max(1, Number(filters?.page || 1));
+  const pageSize = Math.min(200, Math.max(10, Number(filters?.pageSize || 50)));
+  const totalCount = enrichedVouchers.length;
+  const pagedVouchers = enrichedVouchers.slice((page - 1) * pageSize, page * pageSize);
+
+  const dailyTotals = Array.from(dailyMap.entries()).map(([date, agg]) => ({
+    date,
+    totalDebit: fromPaise(agg.debitPaise),
+    totalCredit: fromPaise(agg.creditPaise),
+    voucherCount: agg.count,
+  }));
+
+  return {
+    openingBalance: fromPaise(openingBeforePeriodPaise),
+    closingBalance: fromPaise(openingBeforePeriodPaise + periodCashNetPaise),
+    totalDebit: fromPaise(totalDebitPaise),
+    totalCredit: fromPaise(totalCreditPaise),
+    isBalanced: totalDebitPaise === totalCreditPaise,
+    dailyTotals,
+    vouchers: pagedVouchers,
+    totalCount,
+    page,
+    pageSize,
   };
 }
