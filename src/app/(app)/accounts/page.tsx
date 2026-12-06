@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import { connection } from "next/server";
+import AppLoading from "../loading";
 import { assertPermission, requireSession } from "@/lib/auth";
 import {
   getAccountsDashboard,
@@ -8,7 +10,7 @@ import {
 import { ErrorState, PageContainer } from "@/components/ui/primitives";
 import { AccountsClient } from "@/components/accounts/accounts-client";
 
-export default async function AccountsPage() {
+async function AccountsContent() {
   await connection();
   const ctx = await requireSession();
 
@@ -36,5 +38,13 @@ export default async function AccountsPage() {
       canReverseVoucher={assertPermission(ctx, "accounts:reverse_voucher")}
       canViewReports={assertPermission(ctx, "accounts:view_reports")}
     />
+  );
+}
+
+export default function AccountsPage() {
+  return (
+    <Suspense fallback={<AppLoading />}>
+      <AccountsContent />
+    </Suspense>
   );
 }

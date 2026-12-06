@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import { connection } from "next/server";
+import AppLoading from "../loading";
 import { assertPermission, requireSession } from "@/lib/auth";
 import {
   getCentralInventory,
@@ -8,7 +10,7 @@ import {
 import { ErrorState, PageContainer } from "@/components/ui/primitives";
 import { CompanyClient } from "@/components/company/company-client";
 
-export default async function CompanyAdminPage() {
+async function CompanyAdminContent() {
   await connection();
   const ctx = await requireSession();
 
@@ -30,5 +32,13 @@ export default async function CompanyAdminPage() {
       initialInventory={inventory as never}
       initialTransfers={transfers as never}
     />
+  );
+}
+
+export default function CompanyAdminPage() {
+  return (
+    <Suspense fallback={<AppLoading />}>
+      <CompanyAdminContent />
+    </Suspense>
   );
 }

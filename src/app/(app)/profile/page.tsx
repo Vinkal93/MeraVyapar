@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import AppLoading from "../loading";
 import { requireSession } from "@/lib/auth";
 import { formatRoleLabel } from "@/lib/permissions";
 import {
@@ -7,7 +9,7 @@ import {
   PageHeading,
 } from "@/components/ui/primitives";
 
-export default async function ProfilePage() {
+async function ProfileContent() {
   const session = await requireSession();
 
   return (
@@ -48,5 +50,13 @@ export default async function ProfilePage() {
         </div>
       </div>
     </PageContainer>
+  );
+}
+
+export default function ProfilePage() {
+  return (
+    <Suspense fallback={<AppLoading />}>
+      <ProfileContent />
+    </Suspense>
   );
 }

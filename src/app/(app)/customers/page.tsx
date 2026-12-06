@@ -1,10 +1,12 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import AppLoading from "../loading";
 import { CustomersClient } from "@/components/customers/customers-client";
 import { assertPermission, requireSession } from "@/lib/auth";
 import { getCustomers, getCustomerSummary } from "@/lib/customer-service";
 
-export default async function CustomersPage() {
+async function CustomersContent() {
   await connection();
   const session = await requireSession();
   if (!assertPermission(session, "customers:view")) {
@@ -23,5 +25,13 @@ export default async function CustomersPage() {
         ...list,
       }}
     />
+  );
+}
+
+export default function CustomersPage() {
+  return (
+    <Suspense fallback={<AppLoading />}>
+      <CustomersContent />
+    </Suspense>
   );
 }

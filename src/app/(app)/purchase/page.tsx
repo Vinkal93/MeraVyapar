@@ -1,5 +1,7 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import AppLoading from "../loading";
 import { PurchaseClient } from "@/components/purchase/purchase-client";
 import { assertPermission, requireSession } from "@/lib/auth";
 import { listCashBankAccounts } from "@/lib/accounting-service";
@@ -7,7 +9,7 @@ import { getDb } from "@/lib/db";
 import { getPurchaseBills, getPurchaseSummary } from "@/lib/purchase-service";
 import { searchSaleProducts } from "@/lib/sales-service";
 
-export default async function PurchasePage() {
+async function PurchaseContent() {
   await connection();
   const session = await requireSession();
   if (!assertPermission(session, "purchase:view")) {
@@ -59,5 +61,13 @@ export default async function PurchasePage() {
         })),
       }}
     />
+  );
+}
+
+export default function PurchasePage() {
+  return (
+    <Suspense fallback={<AppLoading />}>
+      <PurchaseContent />
+    </Suspense>
   );
 }

@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import { connection } from "next/server";
+import AppLoading from "../loading";
 import { assertPermission, requireSession } from "@/lib/auth";
 import { getSubscriptionState } from "@/lib/billing-service";
 import {
@@ -10,7 +12,7 @@ import {
 import { ErrorState, PageContainer } from "@/components/ui/primitives";
 import { GstClient } from "@/components/gst/gst-client";
 
-export default async function GstTaxPage() {
+async function GstTaxContent() {
   await connection();
   const ctx = await requireSession();
 
@@ -50,5 +52,13 @@ export default async function GstTaxPage() {
       canEinvoice={assertPermission(ctx, "gst:einvoice")}
       canEwayBill={assertPermission(ctx, "gst:eway_bill")}
     />
+  );
+}
+
+export default function GstTaxPage() {
+  return (
+    <Suspense fallback={<AppLoading />}>
+      <GstTaxContent />
+    </Suspense>
   );
 }

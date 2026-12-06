@@ -1,5 +1,7 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import AppLoading from "../loading";
 import { SalesClient } from "@/components/sales/sales-client";
 import { assertPermission, requireSession } from "@/lib/auth";
 import { listCashBankAccounts } from "@/lib/accounting-service";
@@ -10,7 +12,7 @@ import {
   searchSaleProducts,
 } from "@/lib/sales-service";
 
-export default async function SalesPage() {
+async function SalesContent() {
   await connection();
   const session = await requireSession();
   if (!assertPermission(session, "sales:view")) {
@@ -108,5 +110,13 @@ export default async function SalesPage() {
         },
       }}
     />
+  );
+}
+
+export default function SalesPage() {
+  return (
+    <Suspense fallback={<AppLoading />}>
+      <SalesContent />
+    </Suspense>
   );
 }

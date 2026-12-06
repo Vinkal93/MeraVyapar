@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import { connection } from "next/server";
+import AppLoading from "../loading";
 import { DashboardClient } from "@/components/app/dashboard-client";
 import { requireSession } from "@/lib/auth";
 import {
@@ -9,7 +11,7 @@ import {
   getTopSellingProducts,
 } from "@/lib/dashboard-service";
 
-export default async function DashboardPage() {
+async function DashboardContent() {
   await connection();
   const session = await requireSession();
   const bizId = session.activeBusiness.id;
@@ -25,4 +27,12 @@ export default async function DashboardPage() {
   };
 
   return <DashboardClient session={session} initialData={initialData} />;
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense fallback={<AppLoading />}>
+      <DashboardContent />
+    </Suspense>
+  );
 }

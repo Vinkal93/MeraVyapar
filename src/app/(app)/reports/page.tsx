@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import { connection } from "next/server";
+import AppLoading from "../loading";
 import { assertPermission, requireSession } from "@/lib/auth";
 import {
   getAuditLogs,
@@ -13,7 +15,7 @@ import type {
   StaffActivityItem,
 } from "@/components/reports/activity-log-client";
 
-export default async function ReportsPage() {
+async function ReportsContent() {
   await connection();
   const ctx = await requireSession();
 
@@ -88,5 +90,13 @@ export default async function ReportsPage() {
       canViewAudit={canViewAudit}
       canViewStaff={canViewStaff}
     />
+  );
+}
+
+export default function ReportsPage() {
+  return (
+    <Suspense fallback={<AppLoading />}>
+      <ReportsContent />
+    </Suspense>
   );
 }

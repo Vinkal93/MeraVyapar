@@ -1,5 +1,7 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import AppLoading from "../loading";
 import { InventoryClient } from "@/components/inventory/inventory-client";
 import { assertPermission, requireSession } from "@/lib/auth";
 import {
@@ -9,7 +11,7 @@ import {
   getTopSellingInventoryProducts,
 } from "@/lib/inventory-service";
 
-export default async function InventoryPage() {
+async function InventoryContent() {
   await connection();
   const session = await requireSession();
   if (!assertPermission(session, "inventory:view")) {
@@ -44,5 +46,13 @@ export default async function InventoryPage() {
         topSelling,
       }}
     />
+  );
+}
+
+export default function InventoryPage() {
+  return (
+    <Suspense fallback={<AppLoading />}>
+      <InventoryContent />
+    </Suspense>
   );
 }
