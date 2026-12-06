@@ -1533,6 +1533,23 @@ function initSchema(db: DatabaseSync) {
     { name: "is_active", def: "INTEGER NOT NULL DEFAULT 1" },
   ]);
 
+  ensureColumns(db, "sales_quotations", [
+    { name: "is_interstate", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "cgst_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "sgst_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "igst_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "round_off", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "round_off_enabled", def: "INTEGER NOT NULL DEFAULT 1" },
+    { name: "amount_in_words", def: "TEXT" },
+  ]);
+
+  ensureColumns(db, "sales_quotation_items", [
+    { name: "discount_type", def: "TEXT NOT NULL DEFAULT 'fixed'" },
+    { name: "discount_value", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "tax_inclusive", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "sort_order", def: "INTEGER NOT NULL DEFAULT 0" },
+  ]);
+
   ensureColumns(db, "users", [
     { name: "status", def: "TEXT NOT NULL DEFAULT 'active'" },
     { name: "phone", def: "TEXT" },
@@ -1598,6 +1615,23 @@ function initSchema(db: DatabaseSync) {
     { name: "pin_code", def: "TEXT" },
     { name: "business_category", def: "TEXT" },
     { name: "is_active", def: "INTEGER NOT NULL DEFAULT 1" },
+  ]);
+
+  ensureColumns(db, "sales_quotations", [
+    { name: "is_interstate", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "cgst_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "sgst_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "igst_amount", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "round_off", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "round_off_enabled", def: "INTEGER NOT NULL DEFAULT 1" },
+    { name: "amount_in_words", def: "TEXT" },
+  ]);
+
+  ensureColumns(db, "sales_quotation_items", [
+    { name: "discount_type", def: "TEXT NOT NULL DEFAULT 'fixed'" },
+    { name: "discount_value", def: "REAL NOT NULL DEFAULT 0" },
+    { name: "tax_inclusive", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "sort_order", def: "INTEGER NOT NULL DEFAULT 0" },
   ]);
 
   ensureColumns(db, "subscription_payments", [

@@ -585,6 +585,7 @@ export function SalesClient({
 
       {salesSection === "quotations" ? (
         <QuotationsPanel
+          businessName={session.activeBusiness.name}
           onConverted={() => {
             setSalesSection("billing");
             void refreshSalesData();

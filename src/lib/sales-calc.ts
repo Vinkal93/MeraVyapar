@@ -177,3 +177,49 @@ export function calculateInvoiceTotals(input: CalcInvoiceInput): CalcInvoiceResu
     lines,
   };
 }
+
+const ONES = [
+  "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+  "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+  "Seventeen", "Eighteen", "NineTeen",
+];
+const TENS = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+
+function twoDigitWords(n: number): string {
+  if (n < 20) return ONES[n] === "NineTeen" ? "Nineteen" : ONES[n];
+  const t = Math.floor(n / 10);
+  const o = n % 10;
+  return `${TENS[t]}${o ? ` ${ONES[o] === "NineTeen" ? "Nineteen" : ONES[o]}` : ""}`.trim();
+}
+
+function intToIndianWords(num: number): string {
+  if (num === 0) return "Zero";
+  let n = Math.floor(Math.abs(num));
+  const parts: string[] = [];
+  const crore = Math.floor(n / 10000000);
+  n %= 10000000;
+  const lakh = Math.floor(n / 100000);
+  n %= 100000;
+  const thousand = Math.floor(n / 1000);
+  n %= 1000;
+  const hundred = Math.floor(n / 100);
+  const rest = n % 100;
+
+  if (crore > 0) parts.push(`${intToIndianWords(crore)} Crore`);
+  if (lakh > 0) parts.push(`${twoDigitWords(lakh)} Lakh`);
+  if (thousand > 0) parts.push(`${twoDigitWords(thousand)} Thousand`);
+  if (hundred > 0) parts.push(`${ONES[hundred]} Hundred`);
+  if (rest > 0) parts.push(twoDigitWords(rest));
+  return parts.join(" ").trim();
+}
+
+export function numberToIndianWords(amount: number): string {
+  const safe = Math.max(0, roundMoney(Number(amount) || 0));
+  const rupees = Math.floor(safe);
+  const paise = Math.round((safe - rupees) * 100);
+  const rupeeText = `${intToIndianWords(rupees)} Rupee${rupees === 1 ? "" : "s"}`;
+  if (paise > 0) {
+    return `${rupeeText} and ${twoDigitWords(paise)} Paise Only`;
+  }
+  return `${rupeeText} Only`;
+}

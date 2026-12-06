@@ -4,9 +4,13 @@ import { withFirestoreFlush } from "@/lib/db";
 import {
   convertQuotationToInvoice,
   createQuotation,
+  deleteQuotation,
+  duplicateQuotation,
   getQuotationDetails,
   listQuotations,
+  updateQuotation,
   updateQuotationStatus,
+  type CreateQuotationInput,
   type QuotationStatus,
 } from "@/lib/quotation-service";
 
@@ -26,11 +30,13 @@ export async function GET(req: NextRequest) {
   }
 
   return NextResponse.json({
-    items: listQuotations(
-      ctx.activeBusiness.id,
-      sp.get("status") || "all",
-      sp.get("search") || ""
-    ),
+    items: listQuotations(ctx.activeBusiness.id, {
+      status: sp.get("status") || "all",
+      search: sp.get("search") || "",
+      startDate: sp.get("startDate") || undefined,
+      endDate: sp.get("endDate") || undefined,
+      customerId: sp.get("customerId") || undefined,
+    }),
   });
 }
 
@@ -51,9 +57,40 @@ export async function POST(req: NextRequest) {
           ctx.activeBusiness.id,
           ctx.user.id,
           ctx.user.name,
-          body as unknown as Parameters<typeof createQuotation>[3]
+          body as unknown as CreateQuotationInput
         );
         return NextResponse.json({ detail: created });
+      }
+
+      if (action === "update") {
+        const updated = updateQuotation(
+          ctx.activeBusiness.id,
+          ctx.user.id,
+          ctx.user.name,
+          String(body.quotationId || ""),
+          body as unknown as CreateQuotationInput
+        );
+        return NextResponse.json({ detail: updated });
+      }
+
+      if (action === "duplicate") {
+        const dup = duplicateQuotation(
+          ctx.activeBusiness.id,
+          ctx.user.id,
+          ctx.user.name,
+          String(body.quotationId || "")
+        );
+        return NextResponse.json({ detail: dup });
+      }
+
+      if (action === "delete") {
+        deleteQuotation(
+          ctx.activeBusiness.id,
+          ctx.user.id,
+          ctx.user.name,
+          String(body.quotationId || "")
+        );
+        return NextResponse.json({ ok: true });
       }
 
       if (action === "status") {
