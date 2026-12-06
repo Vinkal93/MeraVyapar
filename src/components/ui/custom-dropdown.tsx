@@ -201,7 +201,7 @@ export function CustomDropdown<T extends string = string>({
                   const isSelected = opt.value === value;
                   const isHighlighted = idx === highlightedIndex;
                   return (
-                    <li key={opt.value}>
+                    <li key={`${opt.value}-${idx}`}>
                       <button
                         type="button"
                         role="option"

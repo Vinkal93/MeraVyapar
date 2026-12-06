@@ -137,14 +137,20 @@ export function ProductFormModal({
           }
           setGroupOptions(mapped);
         }
-        const units = (json.units || []) as Array<{ symbol: string; name: string }>;
+        const units = (json.units || []) as Array<{
+          short_name?: string;
+          symbol?: string;
+          name: string;
+        }>;
         if (units.length > 0) {
           const merged: DropdownOption[] = [...UNIT_OPTIONS];
           for (const u of units) {
-            if (!merged.some((m) => m.value === u.symbol)) {
+            const sym = String(u.short_name || u.symbol || "").trim().toLowerCase();
+            if (!sym) continue;
+            if (!merged.some((m) => m.value.toLowerCase() === sym)) {
               merged.splice(merged.length - 1, 0, {
-                value: u.symbol,
-                label: `${u.name} (${u.symbol})`,
+                value: sym,
+                label: `${u.name} (${sym})`,
               });
             }
           }
