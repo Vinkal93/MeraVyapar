@@ -32,6 +32,7 @@ import { notifyDataChanged, useLiveSync } from "@/components/app/live-sync-provi
 import { CustomerDetailDrawer } from "./customer-detail-drawer";
 import { CustomerFormModal } from "./customer-form-modal";
 import { CustomerPaymentModal } from "./customer-payment-modal";
+import { PartyProfileModal } from "@/components/parties/party-profile-modal";
 
 export interface CustomersInitialPayload {
   summary: CustomerSummary;
@@ -80,6 +81,12 @@ export function CustomersClient({
   const [formOpen, setFormOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<CustomerListRow | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [profilePartyId, setProfilePartyId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const pid = new URLSearchParams(window.location.search).get("partyId");
+    if (pid) setProfilePartyId(pid);
+  }, []);
   const [detailTab, setDetailTab] = useState<
     "overview" | "sales" | "payments" | "ledger" | "statements" | "notes"
   >("overview");
@@ -656,6 +663,14 @@ export function CustomersClient({
           </div>
         </form>
       </CustomModal>
+
+      <PartyProfileModal
+        open={Boolean(profilePartyId)}
+        partyType="customer"
+        partyId={profilePartyId}
+        onClose={() => setProfilePartyId(null)}
+        onUpdated={() => void refreshCustomers()}
+      />
     </PageContainer>
   );
 }

@@ -44,6 +44,7 @@ import {
   computeLiveAccountsDashboard,
   computeLiveDashboardSummary,
 } from "@/lib/live-calc";
+import { UniversalReportsHub } from "./universal-reports-hub";
 
 const DATE_PRESET_OPTIONS: Array<{ value: DateRangePreset; label: string }> = [
   { value: "today", label: "Today" },
@@ -579,6 +580,15 @@ export function ReportsClient({
                 </>
               )}
             </div>
+
+            <UniversalReportsHub
+              businessName={businessName}
+              preset={preset}
+              customStart={customStart}
+              customEnd={customEnd}
+              canViewFinancial={canViewFinancial}
+              canExport={canExport}
+            />
           </div>
         ) : (
           <ActivityLogClient

@@ -6,6 +6,11 @@ import {
   getReportsOverview,
   type ReportKey,
 } from "@/lib/reports-service";
+import {
+  listSavedCustomReports,
+  REPORT_LIBRARY,
+  runUniversalLibraryReport,
+} from "@/lib/reports-library";
 
 const VALID_REPORT_KEYS = new Set<ReportKey>([
   "sales_summary",
@@ -29,6 +34,35 @@ export async function GET(request: NextRequest) {
   }
 
   const sp = request.nextUrl.searchParams;
+  const mode = sp.get("mode");
+  const preset = (sp.get("preset") ?? "thisMonth") as DateRangePreset;
+  const customStart = sp.get("start") ?? undefined;
+  const customEnd = sp.get("end") ?? undefined;
+  const page = Math.max(1, Number(sp.get("page") ?? 1) || 1);
+  const pageSize = Math.min(100, Math.max(1, Number(sp.get("pageSize") ?? 15) || 15));
+
+  if (mode === "library") {
+    const libKey = sp.get("key") ?? "sales_summary_invoice";
+    const meta = REPORT_LIBRARY.find((r) => r.key === libKey);
+    if (meta?.financialOnly && !assertPermission(ctx, "reports:financial")) {
+      return NextResponse.json({ error: "Financial report permission required" }, { status: 403 });
+    }
+    const universalReport = runUniversalLibraryReport(
+      ctx.activeBusiness.id,
+      libKey,
+      preset,
+      customStart,
+      customEnd,
+      page,
+      pageSize
+    );
+    return NextResponse.json({
+      universalReport,
+      library: REPORT_LIBRARY,
+      savedReports: listSavedCustomReports(ctx.activeBusiness.id),
+    });
+  }
+
   const keyParam = (sp.get("type") ?? "sales_summary") as ReportKey;
   const reportKey: ReportKey = VALID_REPORT_KEYS.has(keyParam)
     ? keyParam
@@ -40,12 +74,6 @@ export async function GET(request: NextRequest) {
       { status: 403 }
     );
   }
-
-  const preset = (sp.get("preset") ?? "thisMonth") as DateRangePreset;
-  const customStart = sp.get("start") ?? undefined;
-  const customEnd = sp.get("end") ?? undefined;
-  const page = Math.max(1, Number(sp.get("page") ?? 1) || 1);
-  const pageSize = Math.min(100, Math.max(1, Number(sp.get("pageSize") ?? 15) || 15));
 
   const overview = getReportsOverview(
     ctx.activeBusiness.id,

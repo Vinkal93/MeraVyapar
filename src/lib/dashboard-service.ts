@@ -693,28 +693,40 @@ export function globalSearch(
 
   const customers = db
     .prepare(
-      `SELECT id, name, phone
+      `SELECT id, name, phone, email, gstin, party_code, balance, COALESCE(is_active, 1) as is_active
        FROM customers
-       WHERE business_id = ? AND (name LIKE ? OR phone LIKE ?)
-       LIMIT 5`
+       WHERE business_id = ?
+         AND (name LIKE ? OR COALESCE(phone, '') LIKE ? OR COALESCE(email, '') LIKE ? OR COALESCE(gstin, '') LIKE ? OR COALESCE(party_code, '') LIKE ?)
+       LIMIT 8`
     )
-    .all(businessId, like, like) as Array<{
+    .all(businessId, like, like, like, like, like) as Array<{
     id: string;
     name: string;
     phone: string | null;
+    email: string | null;
+    gstin: string | null;
+    party_code: string | null;
+    balance: number;
+    is_active: number;
   }>;
 
   const suppliers = db
     .prepare(
-      `SELECT id, name, phone
+      `SELECT id, name, phone, email, gstin, party_code, balance, COALESCE(is_active, 1) as is_active
        FROM suppliers
-       WHERE business_id = ? AND (name LIKE ? OR phone LIKE ?)
-       LIMIT 5`
+       WHERE business_id = ?
+         AND (name LIKE ? OR COALESCE(phone, '') LIKE ? OR COALESCE(email, '') LIKE ? OR COALESCE(gstin, '') LIKE ? OR COALESCE(party_code, '') LIKE ?)
+       LIMIT 8`
     )
-    .all(businessId, like, like) as Array<{
+    .all(businessId, like, like, like, like, like) as Array<{
     id: string;
     name: string;
     phone: string | null;
+    email: string | null;
+    gstin: string | null;
+    party_code: string | null;
+    balance: number;
+    is_active: number;
   }>;
 
   const sales = db
@@ -763,8 +775,8 @@ export function globalSearch(
       items: customers.map((c) => ({
         id: c.id,
         title: c.name,
-        subtitle: c.phone ?? "Customer",
-        href: "/customers",
+        subtitle: `Customer${c.phone ? ` • ${c.phone}` : ""}${c.gstin ? ` • ${c.gstin}` : ""} • Due: ₹${Math.round(Number(c.balance || 0)).toLocaleString("en-IN")} • ${c.is_active ? "Active" : "Archived"}`,
+        href: `/customers?partyId=${encodeURIComponent(c.id)}`,
       })),
     });
   }
@@ -774,8 +786,8 @@ export function globalSearch(
       items: suppliers.map((s) => ({
         id: s.id,
         title: s.name,
-        subtitle: s.phone ?? "Supplier",
-        href: "/suppliers",
+        subtitle: `Supplier${s.phone ? ` • ${s.phone}` : ""}${s.gstin ? ` • ${s.gstin}` : ""} • Payable: ₹${Math.round(Number(s.balance || 0)).toLocaleString("en-IN")} • ${s.is_active ? "Active" : "Archived"}`,
+        href: `/suppliers?partyId=${encodeURIComponent(s.id)}`,
       })),
     });
   }

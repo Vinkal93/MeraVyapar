@@ -1276,6 +1276,150 @@ function initSchema(db: DatabaseSync) {
       applied_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_bta_biz ON business_template_applications(business_id, template_code);
+
+    CREATE TABLE IF NOT EXISTS saved_custom_reports (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      module TEXT NOT NULL,
+      report_type TEXT NOT NULL DEFAULT 'summary',
+      columns_json TEXT NOT NULL DEFAULT '[]',
+      filters_json TEXT NOT NULL DEFAULT '{}',
+      group_by TEXT,
+      sort_by TEXT,
+      sort_dir TEXT NOT NULL DEFAULT 'desc',
+      schedule_cron TEXT,
+      created_by TEXT,
+      created_by_name TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_scr_biz ON saved_custom_reports(business_id, updated_at DESC);
+
+    CREATE TABLE IF NOT EXISTS party_credit_configs (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      party_type TEXT NOT NULL CHECK (party_type IN ('customer', 'supplier')),
+      party_id TEXT NOT NULL,
+      credit_limit REAL NOT NULL DEFAULT 0,
+      max_credit_days INTEGER NOT NULL DEFAULT 30,
+      warning_threshold_pct REAL NOT NULL DEFAULT 80,
+      block_credit_sales INTEGER NOT NULL DEFAULT 0,
+      payment_terms TEXT DEFAULT 'Net 30',
+      updated_by TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(business_id, party_type, party_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS party_notes (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      party_type TEXT NOT NULL CHECK (party_type IN ('customer', 'supplier')),
+      party_id TEXT NOT NULL,
+      note_type TEXT NOT NULL DEFAULT 'note',
+      content TEXT NOT NULL,
+      follow_up_date TEXT,
+      status TEXT NOT NULL DEFAULT 'open',
+      created_by TEXT,
+      created_by_name TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_party_notes_lookup ON party_notes(business_id, party_type, party_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS party_documents (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      party_type TEXT NOT NULL CHECK (party_type IN ('customer', 'supplier')),
+      party_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      doc_type TEXT NOT NULL DEFAULT 'general',
+      file_name TEXT NOT NULL,
+      mime_type TEXT,
+      file_size INTEGER NOT NULL DEFAULT 0,
+      data_url TEXT,
+      uploaded_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_party_docs_lookup ON party_documents(business_id, party_type, party_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS sales_quotations (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      quotation_no TEXT NOT NULL,
+      quotation_date TEXT NOT NULL,
+      valid_until TEXT,
+      customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL,
+      customer_name TEXT NOT NULL,
+      customer_phone TEXT,
+      customer_gstin TEXT,
+      customer_address TEXT,
+      status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','sent','viewed','accepted','rejected','expired','converted','cancelled')),
+      subtotal REAL NOT NULL DEFAULT 0,
+      discount_type TEXT NOT NULL DEFAULT 'fixed',
+      discount_value REAL NOT NULL DEFAULT 0,
+      discount_amount REAL NOT NULL DEFAULT 0,
+      tax_amount REAL NOT NULL DEFAULT 0,
+      shipping_charges REAL NOT NULL DEFAULT 0,
+      total_amount REAL NOT NULL DEFAULT 0,
+      terms TEXT,
+      notes TEXT,
+      converted_invoice_id TEXT,
+      converted_invoice_no TEXT,
+      converted_at TEXT,
+      created_by TEXT,
+      created_by_name TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(business_id, quotation_no)
+    );
+    CREATE INDEX IF NOT EXISTS idx_quotations_biz ON sales_quotations(business_id, quotation_date DESC, status);
+
+    CREATE TABLE IF NOT EXISTS sales_quotation_items (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      quotation_id TEXT NOT NULL REFERENCES sales_quotations(id) ON DELETE CASCADE,
+      product_id TEXT REFERENCES products(id) ON DELETE SET NULL,
+      product_name TEXT NOT NULL,
+      sku TEXT,
+      hsn_code TEXT,
+      unit TEXT NOT NULL DEFAULT 'pcs',
+      quantity REAL NOT NULL DEFAULT 1,
+      unit_price REAL NOT NULL DEFAULT 0,
+      discount_amount REAL NOT NULL DEFAULT 0,
+      gst_rate REAL NOT NULL DEFAULT 0,
+      tax_amount REAL NOT NULL DEFAULT 0,
+      line_total REAL NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_qitems_qid ON sales_quotation_items(quotation_id);
+
+    CREATE TABLE IF NOT EXISTS invoice_verification_tokens (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      invoice_id TEXT NOT NULL REFERENCES sales_invoices(id) ON DELETE CASCADE,
+      token TEXT NOT NULL UNIQUE,
+      is_revoked INTEGER NOT NULL DEFAULT 0,
+      revoked_reason TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      revoked_at TEXT,
+      UNIQUE(business_id, invoice_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_ivt_token ON invoice_verification_tokens(token);
+
+    CREATE TABLE IF NOT EXISTS invoice_otp_sessions (
+      id TEXT PRIMARY KEY,
+      token_id TEXT NOT NULL REFERENCES invoice_verification_tokens(id) ON DELETE CASCADE,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      invoice_id TEXT NOT NULL REFERENCES sales_invoices(id) ON DELETE CASCADE,
+      phone_hash TEXT NOT NULL,
+      otp_hash TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      verified INTEGER NOT NULL DEFAULT 0,
+      access_token TEXT,
+      otp_expires_at TEXT NOT NULL,
+      access_expires_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_ios_access ON invoice_otp_sessions(access_token);
   `);
 
   ensureColumns(db, "businesses", [
@@ -1369,6 +1513,26 @@ function initSchema(db: DatabaseSync) {
     { name: "invoice_paper_size", def: "TEXT NOT NULL DEFAULT 'A4'" },
   ]);
 
+  ensureColumns(db, "customers", [
+    { name: "party_code", def: "TEXT" },
+    { name: "contact_person", def: "TEXT" },
+    { name: "shipping_address", def: "TEXT" },
+    { name: "state", def: "TEXT" },
+    { name: "pin_code", def: "TEXT" },
+    { name: "business_category", def: "TEXT" },
+    { name: "is_active", def: "INTEGER NOT NULL DEFAULT 1" },
+  ]);
+
+  ensureColumns(db, "suppliers", [
+    { name: "party_code", def: "TEXT" },
+    { name: "contact_person", def: "TEXT" },
+    { name: "shipping_address", def: "TEXT" },
+    { name: "state", def: "TEXT" },
+    { name: "pin_code", def: "TEXT" },
+    { name: "business_category", def: "TEXT" },
+    { name: "is_active", def: "INTEGER NOT NULL DEFAULT 1" },
+  ]);
+
   ensureColumns(db, "users", [
     { name: "status", def: "TEXT NOT NULL DEFAULT 'active'" },
     { name: "phone", def: "TEXT" },
@@ -1414,6 +1578,26 @@ function initSchema(db: DatabaseSync) {
     { name: "invoice_primary_color", def: "TEXT NOT NULL DEFAULT '#172033'" },
     { name: "invoice_secondary_color", def: "TEXT NOT NULL DEFAULT '#3478F6'" },
     { name: "invoice_paper_size", def: "TEXT NOT NULL DEFAULT 'A4'" },
+  ]);
+
+  ensureColumns(db, "customers", [
+    { name: "party_code", def: "TEXT" },
+    { name: "contact_person", def: "TEXT" },
+    { name: "shipping_address", def: "TEXT" },
+    { name: "state", def: "TEXT" },
+    { name: "pin_code", def: "TEXT" },
+    { name: "business_category", def: "TEXT" },
+    { name: "is_active", def: "INTEGER NOT NULL DEFAULT 1" },
+  ]);
+
+  ensureColumns(db, "suppliers", [
+    { name: "party_code", def: "TEXT" },
+    { name: "contact_person", def: "TEXT" },
+    { name: "shipping_address", def: "TEXT" },
+    { name: "state", def: "TEXT" },
+    { name: "pin_code", def: "TEXT" },
+    { name: "business_category", def: "TEXT" },
+    { name: "is_active", def: "INTEGER NOT NULL DEFAULT 1" },
   ]);
 
   ensureColumns(db, "subscription_payments", [

@@ -1,19 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertPermission, getSessionContext } from "@/lib/auth";
 import type { DateRangePreset } from "@/lib/dashboard-service";
-import { getReportData, type ReportKey } from "@/lib/reports-service";
-
-const VALID_REPORT_KEYS = new Set<ReportKey>([
-  "sales_summary",
-  "purchase_summary",
-  "profit_loss",
-  "inventory_valuation",
-  "customer_summary",
-  "supplier_summary",
-  "payment_summary",
-  "expense_summary",
-  "gst_summary",
-]);
+import { buildReportXlsxBuffer } from "@/lib/excel-export";
+import {
+  REPORT_LIBRARY,
+  runUniversalLibraryReport,
+  type UniversalReportResponse,
+} from "@/lib/reports-library";
 
 function escapeCsvCell(val: string | number): string {
   const s = String(val ?? "");
@@ -23,13 +16,17 @@ function escapeCsvCell(val: string | number): string {
   return s;
 }
 
-function escapeHtml(val: string | number): string {
-  return String(val ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
+const LEGACY_TO_LIB_KEY: Record<string, string> = {
+  sales_summary: "sales_summary_invoice",
+  purchase_summary: "purchase_summary_lib",
+  profit_loss: "profit_loss_lib",
+  inventory_valuation: "stock_valuation_lib",
+  customer_summary: "customer_wise_receivables",
+  supplier_summary: "supplier_wise_payables",
+  payment_summary: "payment_received",
+  expense_summary: "expense_report",
+  gst_summary: "gstr3b_support",
+};
 
 export async function GET(request: NextRequest) {
   const ctx = await getSessionContext();
@@ -41,26 +38,25 @@ export async function GET(request: NextRequest) {
   }
 
   const sp = request.nextUrl.searchParams;
-  const keyParam = (sp.get("type") ?? "sales_summary") as ReportKey;
-  const reportKey: ReportKey = VALID_REPORT_KEYS.has(keyParam)
-    ? keyParam
-    : "sales_summary";
+  const rawType = sp.get("key") ?? sp.get("type") ?? "sales_summary_invoice";
+  const resolvedKey = LEGACY_TO_LIB_KEY[rawType] ?? rawType;
+  const meta = REPORT_LIBRARY.find((r) => r.key === resolvedKey);
 
-  if (reportKey === "profit_loss" && !assertPermission(ctx, "reports:financial")) {
+  if (meta?.financialOnly && !assertPermission(ctx, "reports:financial")) {
     return NextResponse.json(
       { error: "Financial report permission required" },
       { status: 403 }
     );
   }
 
-  const format = sp.get("format") === "excel" ? "excel" : "csv";
+  const format = sp.get("format") === "excel" || sp.get("format") === "xlsx" ? "xlsx" : "csv";
   const preset = (sp.get("preset") ?? "thisMonth") as DateRangePreset;
   const customStart = sp.get("start") ?? undefined;
   const customEnd = sp.get("end") ?? undefined;
 
-  const report = getReportData(
+  const report: UniversalReportResponse = runUniversalLibraryReport(
     ctx.activeBusiness.id,
-    reportKey,
+    resolvedKey,
     preset,
     customStart,
     customEnd,
@@ -68,72 +64,31 @@ export async function GET(request: NextRequest) {
     5000
   );
 
-  const generatedAt = new Date().toISOString();
-  const dateLabel =
-    preset === "custom" && customStart && customEnd
-      ? `${customStart} to ${customEnd}`
-      : preset;
-
-  if (format === "excel") {
-    const headerRows = `
-      <tr><th colspan="${report.columns.length}" style="text-align:left;font-size:15px;">${escapeHtml(ctx.activeBusiness.name)} — ${escapeHtml(report.title)}</th></tr>
-      <tr><td colspan="${report.columns.length}">Date Range: ${escapeHtml(dateLabel)} | Generated: ${escapeHtml(generatedAt)}</td></tr>
-      <tr><td colspan="${report.columns.length}"></td></tr>
-    `;
-    const colHeader = `<tr>${report.columns
-      .map((c) => `<th style="background:#f3f4f6;font-weight:bold;">${escapeHtml(c)}</th>`)
-      .join("")}</tr>`;
-    const bodyRows = report.rows
-      .map(
-        (r) =>
-          `<tr>${r.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`
-      )
-      .join("");
-    const totalsHtml =
-      report.totalsRow.length > 0
-        ? `<tr>${report.totalsRow
-            .map((cell) => `<td style="font-weight:bold;background:#f9fafb;">${escapeHtml(cell)}</td>`)
-            .join("")}</tr>`
-        : "";
-
-    const html = `<!DOCTYPE html>
-<html>
-<head><meta charset="utf-8" /></head>
-<body>
-<table border="1" cellspacing="0" cellpadding="4">
-${headerRows}
-${colHeader}
-${bodyRows}
-${totalsHtml}
-</table>
-</body>
-</html>`;
-
-    return new NextResponse(html, {
-      status: 200,
+  if (format === "xlsx") {
+    const buffer = await buildReportXlsxBuffer(ctx.activeBusiness.name, report);
+    return new NextResponse(Buffer.from(buffer), {
       headers: {
-        "Content-Type": "application/vnd.ms-excel; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${reportKey}-${preset}.xls"`,
+        "Content-Type":
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="MeraVyapar-${report.key}-${report.bounds.start}.xlsx"`,
       },
     });
   }
 
-  const lines: string[] = [
-    [escapeCsvCell(ctx.activeBusiness.name), escapeCsvCell(report.title)].join(","),
-    [escapeCsvCell(`Date Range: ${dateLabel}`), escapeCsvCell(`Generated: ${generatedAt}`)].join(","),
-    "",
-    report.columns.map(escapeCsvCell).join(","),
-    ...report.rows.map((r) => r.map(escapeCsvCell).join(",")),
+  const lines = [
+    [ctx.activeBusiness.name, report.title, `${report.bounds.start} to ${report.bounds.end}`]
+      .map(escapeCsvCell)
+      .join(","),
+    report.columns.map((c) => escapeCsvCell(c.label)).join(","),
+    ...report.rows.map((r) =>
+      report.columns.map((c) => escapeCsvCell(r[c.key] ?? "")).join(",")
+    ),
   ];
-  if (report.totalsRow.length > 0) {
-    lines.push(report.totalsRow.map(escapeCsvCell).join(","));
-  }
 
-  return new NextResponse(lines.join("\r\n"), {
-    status: 200,
+  return new NextResponse(lines.join("\n"), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${reportKey}-${preset}.csv"`,
+      "Content-Disposition": `attachment; filename="MeraVyapar-${report.key}-${report.bounds.start}.csv"`,
     },
   });
 }

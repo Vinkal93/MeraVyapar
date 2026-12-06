@@ -43,6 +43,7 @@ import {
   PageContainer,
 } from "@/components/ui/primitives";
 import { StatCard } from "@/components/ui/stat-card";
+import { QuotationsPanel } from "./quotations-panel";
 import { CustomerDetailDrawer } from "@/components/customers/customer-detail-drawer";
 import { InvoicePreviewModal } from "./invoice-preview-modal";
 import {
@@ -139,6 +140,7 @@ export function SalesClient({
     hasPermission(role, "inventory:manage");
 
   const [data, setData] = useState<SalesInitialPayload>(initialData);
+  const [salesSection, setSalesSection] = useState<"billing" | "quotations">("billing");
   const [datePreset, setDatePreset] = useState<DateRangePreset>("thisMonth");
   const [activeCategory, setActiveCategory] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -555,6 +557,41 @@ export function SalesClient({
         </div>
       </div>
 
+      {/* Section Switcher: Billing & Invoices vs Quotations */}
+      <div className="mb-4 flex items-center gap-2 rounded-2xl border border-[#EAECF0] bg-white p-1.5 w-fit">
+        <button
+          type="button"
+          onClick={() => setSalesSection("billing")}
+          className={`rounded-xl px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+            salesSection === "billing"
+              ? "bg-[#172033] text-white"
+              : "text-[#667085] hover:bg-[#F7F8FA]"
+          }`}
+        >
+          Billing &amp; Invoices
+        </button>
+        <button
+          type="button"
+          onClick={() => setSalesSection("quotations")}
+          className={`rounded-xl px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+            salesSection === "quotations"
+              ? "bg-[#172033] text-white"
+              : "text-[#667085] hover:bg-[#F7F8FA]"
+          }`}
+        >
+          Quotations &amp; Estimates
+        </button>
+      </div>
+
+      {salesSection === "quotations" ? (
+        <QuotationsPanel
+          onConverted={() => {
+            setSalesSection("billing");
+            void refreshSalesData();
+          }}
+        />
+      ) : (
+        <>
       {/* 4 Summary Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
@@ -1727,6 +1764,8 @@ export function SalesClient({
           }
         }}
       />
+        </>
+      )}
     </PageContainer>
   );
 }

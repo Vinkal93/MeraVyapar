@@ -31,6 +31,7 @@ import { StatCard } from "@/components/ui/stat-card";
 import { SupplierDetailDrawer } from "./supplier-detail-drawer";
 import { SupplierFormModal } from "./supplier-form-modal";
 import { SupplierPaymentModal } from "./supplier-payment-modal";
+import { PartyProfileModal } from "@/components/parties/party-profile-modal";
 
 export interface SuppliersInitialPayload {
   summary: SupplierSummary;
@@ -80,6 +81,12 @@ export function SuppliersClient({
   const [formOpen, setFormOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<SupplierListRow | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [profilePartyId, setProfilePartyId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const pid = new URLSearchParams(window.location.search).get("partyId");
+    if (pid) setProfilePartyId(pid);
+  }, []);
   const [detailTab, setDetailTab] = useState<
     | "overview"
     | "purchases"
@@ -619,6 +626,14 @@ export function SuppliersClient({
           </div>
         </form>
       </CustomModal>
+
+      <PartyProfileModal
+        open={Boolean(profilePartyId)}
+        partyType="supplier"
+        partyId={profilePartyId}
+        onClose={() => setProfilePartyId(null)}
+        onUpdated={() => void refreshSuppliers()}
+      />
     </PageContainer>
   );
 }

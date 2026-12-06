@@ -60,6 +60,8 @@ interface InvoiceDetailPayload {
     reference_no: string | null;
   }>;
   customization?: InvoiceCustomizationOptions;
+  qrDataUrl?: string | null;
+  verificationUrl?: string;
 }
 
 export function InvoicePreviewModal({

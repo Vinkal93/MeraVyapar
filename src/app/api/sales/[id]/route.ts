@@ -1,6 +1,8 @@
+import QRCode from "qrcode";
 import { getDb, withFirestoreFlush } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { assertPermission, getSessionContext } from "@/lib/auth";
+import { ensureInvoiceVerificationToken } from "@/lib/invoice-verification-service";
 import {
   cancelSalesInvoice,
   getInvoiceDetails,
@@ -32,8 +34,16 @@ export async function GET(
     )
     .get(ctx.activeBusiness.id) as Record<string, unknown> | undefined;
 
+  const verificationToken = ensureInvoiceVerificationToken(ctx.activeBusiness.id, id);
+  const origin = process.env.NEXT_PUBLIC_APP_URL || "https://meravyapar.in";
+  const verificationUrl = `${origin.replace(/\/$/, "")}/verify/invoice/${verificationToken}`;
+  const qrDataUrl = await QRCode.toDataURL(verificationUrl, { margin: 1, width: 120 }).catch(() => null);
+
   return NextResponse.json({
     ...details,
+    verificationToken,
+    verificationUrl,
+    qrDataUrl,
     customization: prefs
       ? {
           templateId: prefs.invoice_template_id,

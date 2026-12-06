@@ -62,6 +62,7 @@ export interface InvoicePdfPayload {
     line_total: number;
   }>;
   customization?: InvoiceCustomizationOptions;
+  qrDataUrl?: string | null;
 }
 
 function money(val: number): string {
@@ -402,6 +403,18 @@ export function downloadInvoicePdf(data: InvoicePdfPayload) {
     doc.setTextColor(23, 32, 51);
     doc.text(val, sumValX, sy, { align: "right" });
     sy += 16;
+  }
+
+  if (data.qrDataUrl) {
+    try {
+      doc.addImage(data.qrDataUrl, "PNG", margin, pageH - 102, 52, 52);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7);
+      doc.setTextColor(71, 84, 103);
+      doc.text("Scan to Verify", margin + 26, pageH - 42, { align: "center" });
+    } catch {
+      // Ignore invalid QR image data URL in non-browser tests
+    }
   }
 
   if (custom.showSignature !== false) {
