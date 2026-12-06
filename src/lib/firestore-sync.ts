@@ -97,6 +97,8 @@ declare global {
   var __mvFirestoreHydrated: boolean | undefined;
   var __mvHydrationPromise: Promise<void> | undefined;
   var __mvFlushTimer: ReturnType<typeof setTimeout> | undefined;
+  var __mvFlushPromise: Promise<number> | undefined;
+  var __mvHydrating: boolean | undefined;
 }
 
 function getDirtyTables(): Set<string> {
@@ -136,6 +138,7 @@ export function extractMutatedTable(sql: string): string | null {
 }
 
 export function markTableDirty(table: string, db?: DatabaseSync) {
+  if (globalThis.__mvHydrating) return;
   if (VALID_TABLES.has(table)) {
     getDirtyTables().add(table);
     if (db && shouldAutoSyncFirestore() && !globalThis.__mvFlushTimer) {
@@ -190,53 +193,82 @@ export async function flushFirestoreSync(db: DatabaseSync): Promise<number> {
     clearTimeout(globalThis.__mvFlushTimer);
     globalThis.__mvFlushTimer = undefined;
   }
-  const dirty = getDirtyTables();
-  if (dirty.size === 0) return 0;
 
-  const tablesToSync = Array.from(dirty);
-  dirty.clear();
-
-  const syncedHashes = getSyncedHashes();
-  const ops: Array<{
-    type: "set" | "delete";
-    collection: string;
-    docId: string;
-    data?: Record<string, unknown>;
-  }> = [];
-
-  for (const table of tablesToSync) {
-    const pkCol = getPkColumn(table);
-    const rows = db
-      .prepare(`SELECT * FROM ${table}`)
-      .all() as Array<Record<string, unknown>>;
-
-    const prevMap = syncedHashes.get(table) ?? new Map<string, string>();
-    const nextMap = new Map<string, string>();
-
-    for (const row of rows) {
-      const docId = encodeDocId(row[pkCol]);
-      if (!docId) continue;
-      const clean = sanitizeDocForFirestore(row);
-      const h = hashRow(clean);
-      nextMap.set(docId, h);
-      if (prevMap.get(docId) !== h) {
-        ops.push({ type: "set", collection: table, docId, data: clean });
-      }
-    }
-
-    for (const oldDocId of prevMap.keys()) {
-      if (!nextMap.has(oldDocId)) {
-        ops.push({ type: "delete", collection: table, docId: oldDocId });
-      }
-    }
-
-    syncedHashes.set(table, nextMap);
+  if (globalThis.__mvFlushPromise) {
+    await globalThis.__mvFlushPromise.catch(() => {});
   }
 
-  if (ops.length > 0) {
-    await commitBatches(ops);
+  const run = async (): Promise<number> => {
+    const dirty = getDirtyTables();
+    if (dirty.size === 0) return 0;
+
+    const tablesToSync = Array.from(dirty);
+    dirty.clear();
+
+    const syncedHashes = getSyncedHashes();
+    const pendingMaps = new Map<string, Map<string, string>>();
+    const ops: Array<{
+      type: "set" | "delete";
+      collection: string;
+      docId: string;
+      data?: Record<string, unknown>;
+    }> = [];
+
+    for (const table of tablesToSync) {
+      const pkCol = getPkColumn(table);
+      const rows = db
+        .prepare(`SELECT * FROM ${table}`)
+        .all() as Array<Record<string, unknown>>;
+
+      const prevMap = syncedHashes.get(table) ?? new Map<string, string>();
+      const nextMap = new Map<string, string>();
+
+      for (const row of rows) {
+        const docId = encodeDocId(row[pkCol]);
+        if (!docId) continue;
+        const clean = sanitizeDocForFirestore(row);
+        const h = hashRow(clean);
+        nextMap.set(docId, h);
+        if (prevMap.get(docId) !== h) {
+          ops.push({ type: "set", collection: table, docId, data: clean });
+        }
+      }
+
+      for (const oldDocId of prevMap.keys()) {
+        if (!nextMap.has(oldDocId)) {
+          ops.push({ type: "delete", collection: table, docId: oldDocId });
+        }
+      }
+
+      pendingMaps.set(table, nextMap);
+    }
+
+    try {
+      if (ops.length > 0) {
+        await commitBatches(ops);
+      }
+      for (const [table, nextMap] of pendingMaps.entries()) {
+        syncedHashes.set(table, nextMap);
+      }
+      return ops.length;
+    } catch (err) {
+      for (const table of tablesToSync) {
+        dirty.add(table);
+      }
+      console.error("[FirestoreSync] flushFirestoreSync failed:", err);
+      throw err;
+    }
+  };
+
+  const p = run();
+  globalThis.__mvFlushPromise = p;
+  try {
+    return await p;
+  } finally {
+    if (globalThis.__mvFlushPromise === p) {
+      globalThis.__mvFlushPromise = undefined;
+    }
   }
-  return ops.length;
 }
 
 export async function ensureFirestoreHydrated(db: DatabaseSync): Promise<void> {
@@ -284,6 +316,7 @@ export async function ensureFirestoreHydrated(db: DatabaseSync): Promise<void> {
         );
       }
 
+      globalThis.__mvHydrating = true;
       db.exec("PRAGMA foreign_keys = OFF;");
       db.exec("BEGIN");
       try {
@@ -322,10 +355,12 @@ export async function ensureFirestoreHydrated(db: DatabaseSync): Promise<void> {
           syncedHashes.set(table, hashMap);
         }
         db.exec("COMMIT");
+        getDirtyTables().clear();
       } catch (err) {
         db.exec("ROLLBACK");
         throw err;
       } finally {
+        globalThis.__mvHydrating = false;
         db.exec("PRAGMA foreign_keys = ON;");
       }
 

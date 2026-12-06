@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionContext, setSessionCookie } from "@/lib/auth";
 import { recordAuditEvent } from "@/lib/audit-service";
-import { getDb } from "@/lib/db";
+import { getDb, syncDbToFirestore } from "@/lib/db";
 
 export async function POST(req: Request) {
   const ctx = await getSessionContext();
@@ -41,5 +41,6 @@ export async function POST(req: Request) {
     description: `${ctx.user.name} switched active workspace to ${targetBusiness.name}`,
   });
 
+  await syncDbToFirestore();
   return NextResponse.json({ ok: true, activeBusinessId: targetId });
 }

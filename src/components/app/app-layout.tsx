@@ -74,9 +74,9 @@ export function AppLayout({
           <main className="flex-1 min-w-0">
             <motion.div
               key={pathname}
-              initial={prefersReducedMotion ? false : { opacity: 0.9, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.14, ease: "easeOut" }}
+              initial={prefersReducedMotion ? false : { opacity: 0.96 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.12, ease: "easeOut" }}
             >
               {children}
             </motion.div>

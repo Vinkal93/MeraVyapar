@@ -176,10 +176,10 @@ export function AppSidebar({
               const linkEl = isInventory && !isCompact ? (
                 <div
                   key={item.href}
-                  className={`flex items-center justify-between rounded-xl border transition-all duration-150 ${
+                  className={`relative flex items-center justify-between rounded-xl transition-colors duration-150 ease-out ${
                     isActive
-                      ? "bg-[#F7F8FA] font-semibold text-[#172033] border-[#EAECF0] shadow-2xs dark:bg-slate-800/90 dark:text-white dark:border-slate-700"
-                      : "border-transparent font-medium text-[#667085] hover:bg-[#F7F8FA]/70 hover:text-[#172033] dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-white"
+                      ? "bg-[#F2F5FA] font-semibold text-[#172033] dark:bg-slate-800/90 dark:text-white"
+                      : "font-medium text-[#667085] hover:bg-[#F7F8FA] hover:text-[#172033] dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-white"
                   }`}
                 >
                   <Link
@@ -190,12 +190,12 @@ export function AppSidebar({
                       setInventoryOpen((prev) => !prev);
                       if (isMobile) onCloseMobile();
                     }}
-                    className="flex flex-1 items-center gap-3 px-3 py-2.5 text-[13px] focus:outline-none active:scale-[0.98]"
+                    className="flex flex-1 items-center gap-3 px-3 py-2.5 text-[13px] focus:outline-none"
                   >
                     <Icon
-                      className={`h-4 w-4 shrink-0 ${
+                      className={`h-4 w-4 shrink-0 transition-colors duration-150 ${
                         isActive
-                          ? "text-[#172033] dark:text-white"
+                          ? "text-[#3478F6] dark:text-blue-400"
                           : "text-[#667085] dark:text-slate-400"
                       }`}
                       aria-hidden="true"
@@ -225,18 +225,18 @@ export function AppSidebar({
                     setPendingHref(item.href);
                     if (isMobile) onCloseMobile();
                   }}
-                  className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-[13px] transition-all duration-150 active:scale-[0.98] focus:outline-none ${
+                  className={`relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] transition-colors duration-150 ease-out focus:outline-none ${
                     isCompact ? "justify-center px-0" : ""
                   } ${
                     isActive
-                      ? "bg-[#F7F8FA] font-semibold text-[#172033] border-[#EAECF0] shadow-2xs dark:bg-slate-800/90 dark:text-white dark:border-slate-700"
-                      : "border-transparent font-medium text-[#667085] hover:bg-[#F7F8FA]/70 hover:text-[#172033] dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-white"
+                      ? "bg-[#F2F5FA] font-semibold text-[#172033] dark:bg-slate-800/90 dark:text-white"
+                      : "font-medium text-[#667085] hover:bg-[#F7F8FA] hover:text-[#172033] dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-white"
                   }`}
                 >
                   <Icon
-                    className={`h-4 w-4 shrink-0 ${
+                    className={`h-4 w-4 shrink-0 transition-colors duration-150 ${
                       isActive
-                        ? "text-[#172033] dark:text-white"
+                        ? "text-[#3478F6] dark:text-blue-400"
                         : "text-[#667085] dark:text-slate-400"
                     }`}
                     aria-hidden="true"
@@ -294,7 +294,7 @@ export function AppSidebar({
         </div>
 
         {/* Bottom Current Plan Box (click to open plan details popup) */}
-        <div className="shrink-0 p-3.5 border-t border-[#EAECF0] dark:border-slate-800">
+        <div className="shrink-0 p-3 border-t border-[#EAECF0] dark:border-slate-800">
           {!isCompact ? (
             <div
               role="button"
@@ -306,14 +306,14 @@ export function AppSidebar({
                   window.dispatchEvent(new CustomEvent("mv:open-plans"));
                 }
               }}
-              className="w-full rounded-2xl border border-[#EAECF0] bg-[#F7F8FA] p-3.5 text-left transition hover:border-[#D0D5DD] hover:bg-[#F2F4F7] cursor-pointer dark:border-slate-700 dark:bg-slate-800/60"
+              className="w-full rounded-2xl border border-[#EAECF0] bg-[#F7F8FA] p-3 text-left transition-colors duration-150 hover:border-[#D0D5DD] hover:bg-[#F2F4F7] cursor-pointer dark:border-slate-700 dark:bg-slate-800/60 dark:hover:bg-slate-800"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#FFF7ED] text-[#F59E0B]">
-                  <Crown className="h-4 w-4" aria-hidden="true" />
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#FFF7ED] text-[#F59E0B]">
+                  <Crown className="h-3.5 w-3.5" aria-hidden="true" />
                 </span>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                  className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
                     subscription.status === "active"
                       ? "bg-[#ECFDF5] text-[#10B981]"
                       : subscription.status === "trialing"
@@ -322,33 +322,33 @@ export function AppSidebar({
                   }`}
                 >
                   {subscription.status === "trialing"
-                    ? `Trial • ${subscription.trialDaysRemaining}d left`
+                    ? `Trial • ${subscription.trialDaysRemaining}d`
                     : subscription.plan === "pro_999"
                       ? "Pro Active"
                       : subscription.plan === "starter_499"
-                        ? "Starter Active"
+                        ? "Starter"
                         : "Free Plan"}
                 </span>
               </div>
-              <p className="mt-2 text-[13px] font-bold text-[#172033] dark:text-white">
+              <p className="mt-2 truncate text-[12.5px] font-bold text-[#172033] dark:text-white">
                 {subscription.plan === "pro_999"
                   ? "Mera Vyapar Pro"
                   : subscription.plan === "starter_499"
-                    ? "Starter Plan (₹499)"
+                    ? "Starter (₹499/mo)"
                     : subscription.status === "trialing"
                       ? "Pro Free Trial"
                       : "Upgrade to Pro"}
               </p>
-              <p className="mt-0.5 text-[11px] leading-relaxed text-[#667085]">
+              <p className="mt-0.5 truncate text-[11px] text-[#667085] dark:text-slate-400">
                 {subscription.status === "active"
-                  ? "Click to view plan details & billing."
-                  : "Click to view plan details & upgrade."}
+                  ? "Manage plan & billing"
+                  : "View plans & upgrade"}
               </p>
-              <div className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-[#172033] px-3 py-1.5 text-[12px] font-semibold text-white">
+              <div className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#172033] px-3 py-1.5 text-[11.5px] font-semibold text-white dark:bg-[#3478F6]">
                 <span>
-                  {subscription.status === "active" ? "View Plan Details" : "View Plans & Upgrade"}
+                  {subscription.status === "active" ? "View Plan Details" : "View Plans"}
                 </span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
               </div>
             </div>
           ) : (
