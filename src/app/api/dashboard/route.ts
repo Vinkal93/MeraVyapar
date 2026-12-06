@@ -10,6 +10,7 @@ import {
   getSalesOverview,
   getTopSellingProducts,
 } from "@/lib/dashboard-service";
+import { getPaymentFollowUpsDashboard } from "@/lib/follow-ups-service";
 
 const VALID_PRESETS = new Set<DateRangePreset>([
   "today",
@@ -73,6 +74,7 @@ export async function GET(req: Request) {
   const businessSummary = getDashboardSummary(bizId, summaryRange);
   const recentActivity = getRecentActivities(bizId, 8);
   const calendarEvents = getBusinessCalendarEvents(bizId, calYear, calMonth);
+  const duesSnapshot = getPaymentFollowUpsDashboard(bizId).cards;
 
   const canViewFinancial = assertPermission(ctx, "reports:financial");
   const canViewCost = assertPermission(ctx, "inventory:view_cost");
@@ -96,6 +98,7 @@ export async function GET(req: Request) {
       businessSummary: redactSummary(businessSummary),
       recentActivity,
       calendarEvents,
+      duesSnapshot,
     },
     { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
   );

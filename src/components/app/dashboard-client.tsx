@@ -33,6 +33,7 @@ import type {
   SalesChartPoint,
   TopProductItem,
 } from "@/lib/dashboard-service";
+import type { PaymentFollowUpsResult } from "@/lib/follow-ups-service";
 import { TransactionDetailsModal } from "@/components/transactions/transaction-details-modal";
 import { hasPermission } from "@/lib/permissions";
 import { CustomDropdown, type DropdownOption } from "@/components/ui/custom-dropdown";
@@ -64,6 +65,7 @@ interface DashboardPayload {
   businessSummary: DashboardSummaryResult;
   recentActivity: ActivityRecord[];
   calendarEvents: CalendarEventItem[];
+  duesSnapshot?: PaymentFollowUpsResult["cards"];
 }
 
 const SUMMARY_PERIOD_OPTIONS: DropdownOption<DateRangePreset>[] = [
@@ -764,6 +766,77 @@ export function DashboardClient({
           </ChartCard>
         </div>
       </div>
+
+      {/* Today Dues & Payment Follow-ups Card */}
+      {data.duesSnapshot && (
+        <div className="mt-4 rounded-2xl border border-[#EAECF0] bg-white p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-amber-600" aria-hidden="true" />
+              <h3 className="text-sm font-bold text-[#172033]">
+                Today Dues &amp; Payment Follow-ups
+              </h3>
+            </div>
+            <Link
+              href="/follow-ups"
+              className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#3478F6] hover:underline"
+            >
+              <span>Open Payment Follow-ups</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Link
+              href="/follow-ups?filter=due_today"
+              className="rounded-xl border border-[#EAECF0] bg-[#F7F8FA] p-3 hover:border-indigo-400 transition-colors"
+            >
+              <div className="text-[11px] font-semibold text-[#667085]">Today&apos;s Due</div>
+              <div className="mt-1 text-base font-bold text-[#172033]">
+                ₹{Math.round(data.duesSnapshot.dueToday.amount).toLocaleString("en-IN")}
+              </div>
+              <div className="text-[11px] text-[#667085]">
+                {data.duesSnapshot.dueToday.customerCount} customer(s) due today
+              </div>
+            </Link>
+            <Link
+              href="/follow-ups?filter=yesterday"
+              className="rounded-xl border border-[#EAECF0] bg-[#F7F8FA] p-3 hover:border-indigo-400 transition-colors"
+            >
+              <div className="text-[11px] font-semibold text-[#667085]">Yesterday Pending</div>
+              <div className="mt-1 text-base font-bold text-[#172033]">
+                ₹{Math.round(data.duesSnapshot.yesterdayPending.amount).toLocaleString("en-IN")}
+              </div>
+              <div className="text-[11px] text-[#667085]">
+                {data.duesSnapshot.yesterdayPending.customerCount} customer(s)
+              </div>
+            </Link>
+            <Link
+              href="/follow-ups?filter=overdue"
+              className="rounded-xl border border-[#FECACA] bg-[#FEF2F2]/65 p-3 hover:border-rose-400 transition-colors"
+            >
+              <div className="text-[11px] font-semibold text-rose-600">Overdue Customers</div>
+              <div className="mt-1 text-base font-bold text-[#172033]">
+                ₹{Math.round(data.duesSnapshot.overdue.amount).toLocaleString("en-IN")}
+              </div>
+              <div className="text-[11px] text-[#667085]">
+                {data.duesSnapshot.overdue.customerCount} customer(s) overdue
+              </div>
+            </Link>
+            <Link
+              href="/follow-ups?view=reminders"
+              className="rounded-xl border border-[#E3EEFF] bg-[#EFF6FF]/65 p-3 hover:border-indigo-400 transition-colors"
+            >
+              <div className="text-[11px] font-semibold text-[#3478F6]">Scheduled Today</div>
+              <div className="mt-1 text-base font-bold text-[#172033]">
+                {data.duesSnapshot.scheduledToday.reminderCount} Follow-ups
+              </div>
+              <div className="text-[11px] text-[#667085]">
+                {data.duesSnapshot.scheduledToday.customerCount} customer(s)
+              </div>
+            </Link>
+          </div>
+        </div>
+      )}
 
       <QuickActionModals
         activeModal={activeModal}

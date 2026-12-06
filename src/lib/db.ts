@@ -1420,6 +1420,28 @@ function initSchema(db: DatabaseSync) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_ios_access ON invoice_otp_sessions(access_token);
+
+    CREATE TABLE IF NOT EXISTS payment_follow_ups (
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+      customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      invoice_id TEXT REFERENCES sales_invoices(id) ON DELETE SET NULL,
+      follow_up_type TEXT NOT NULL CHECK (follow_up_type IN ('whatsapp', 'call', 'in_person', 'other')),
+      message TEXT NOT NULL,
+      follow_up_date TEXT NOT NULL,
+      next_follow_up_date TEXT,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'contacted', 'payment_promised', 'no_response', 'completed')),
+      whatsapp_status TEXT CHECK (whatsapp_status IN ('prepared', 'opened_by_user', 'sent_confirmed', 'delivered')),
+      reminder_completed INTEGER NOT NULL DEFAULT 0,
+      completed_at TEXT,
+      idempotency_key TEXT,
+      created_by TEXT,
+      created_by_name TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_pfu_biz_cust ON payment_follow_ups(business_id, customer_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_pfu_biz_next ON payment_follow_ups(business_id, next_follow_up_date, reminder_completed);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_pfu_idem ON payment_follow_ups(business_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
   `);
 
   ensureColumns(db, "businesses", [

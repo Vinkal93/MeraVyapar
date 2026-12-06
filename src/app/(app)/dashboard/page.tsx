@@ -10,6 +10,7 @@ import {
   getSalesOverview,
   getTopSellingProducts,
 } from "@/lib/dashboard-service";
+import { getPaymentFollowUpsDashboard } from "@/lib/follow-ups-service";
 
 async function DashboardContent() {
   await connection();
@@ -24,6 +25,7 @@ async function DashboardContent() {
     businessSummary: getDashboardSummary(bizId, "thisMonth"),
     recentActivity: getRecentActivities(bizId, 8),
     calendarEvents: getBusinessCalendarEvents(bizId, now.getFullYear(), now.getMonth()),
+    duesSnapshot: getPaymentFollowUpsDashboard(bizId).cards,
   };
 
   return <DashboardClient session={session} initialData={initialData} />;
