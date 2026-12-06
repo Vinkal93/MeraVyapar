@@ -41,7 +41,7 @@ export async function GET() {
         .prepare(
           `SELECT id, invoice_no, customer_id, customer_name, invoice_date,
                   subtotal, tax_amount, discount_amount, total_amount, paid_amount, balance_due,
-                  payment_method, payment_status, status, created_at
+                  COALESCE(payment_status, 'unpaid') as payment_method, payment_status, status, created_at
            FROM sales_invoices
            WHERE business_id = ? AND status != 'cancelled'
            ORDER BY invoice_date DESC, created_at DESC LIMIT 200`

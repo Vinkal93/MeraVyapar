@@ -139,7 +139,36 @@ export function InvoicePreviewModal({
         <div className="flex items-center gap-2">
           <CustomButton
             variant="secondary"
-            onClick={() => window.print()}
+            onClick={() => {
+              if (!data) return;
+              const win = window.open("", "_blank", "width=900,height=800");
+              if (!win) {
+                window.print();
+                return;
+              }
+              const inv = data.invoice;
+              const biz = data.business;
+              const rows = data.items
+                .map(
+                  (it) =>
+                    `<tr><td style="padding:6px;border-bottom:1px solid #e2e8f0;">${it.product_name}</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;">${it.quantity} ${it.unit}</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${Number(it.unit_price).toFixed(2)}</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${Number(it.tax_amount).toFixed(2)}</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;">₹${Number(it.line_total).toFixed(2)}</td></tr>`
+                )
+                .join("");
+              win.document.write(`<!doctype html><html><head><title>Invoice ${inv.invoice_no}</title></head><body style="font-family:system-ui,sans-serif;padding:24px;color:#172033;max-width:${format === "a4" ? "800px" : "320px"};margin:auto;">
+                <div style="display:flex;justify-content:space-between;border-bottom:2px solid #172033;padding-bottom:10px;margin-bottom:12px;">
+                  <div><h2 style="margin:0;">${biz?.name || "Mera Vyapar"}</h2><div style="font-size:11px;color:#475467;">${biz?.address || ""} ${biz?.gstin ? `• GSTIN: ${biz.gstin}` : ""}</div></div>
+                  <div style="text-align:right;"><strong>${inv.invoice_no}</strong><div style="font-size:11px;">${inv.invoice_date}</div></div>
+                </div>
+                <div style="font-size:12px;margin-bottom:12px;"><strong>Bill To:</strong> ${inv.customer_name} ${inv.customer_phone ? `• ${inv.customer_phone}` : ""}</div>
+                <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:14px;"><thead><tr style="background:#172033;color:#fff;"><th style="padding:6px;text-align:left;">Item</th><th style="padding:6px;text-align:right;">Qty</th><th style="padding:6px;text-align:right;">Rate</th><th style="padding:6px;text-align:right;">Tax</th><th style="padding:6px;text-align:right;">Total</th></tr></thead><tbody>${rows}</tbody></table>
+                <div style="display:flex;justify-content:space-between;align-items:flex-end;">
+                  ${data.qrDataUrl ? `<div><img src="${data.qrDataUrl}" width="72" height="72" alt="QR"/><div style="font-size:10px;color:#475467;">Scan to Verify</div></div>` : "<div></div>"}
+                  <div style="text-align:right;font-size:12px;"><div>Subtotal: ₹${Number(inv.subtotal).toFixed(2)}</div><div>Tax: ₹${Number(inv.tax_amount).toFixed(2)}</div><div style="font-size:15px;font-weight:800;margin-top:4px;">Total: ₹${Number(inv.total_amount).toFixed(2)}</div><div>Paid: ₹${Number(inv.paid_amount).toFixed(2)} • Due: ₹${Number(inv.balance_due).toFixed(2)}</div></div>
+                </div>
+                <script>window.onload=function(){window.print();window.close();}</script>
+              </body></html>`);
+              win.document.close();
+            }}
             disabled={!data}
           >
             <Printer className="h-4 w-4" aria-hidden="true" />

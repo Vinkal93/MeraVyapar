@@ -113,7 +113,7 @@ function fetchAllMasters(businessId: string) {
       `SELECT c.*,
               (SELECT COUNT(*) FROM products p
                WHERE p.business_id = c.business_id AND p.is_active = 1
-                 AND LOWER(COALESCE(p.stock_category, '')) = LOWER(c.name)) as product_count
+                 AND LOWER(COALESCE(p.category, '')) = LOWER(c.name)) as product_count
        FROM stock_categories c
        WHERE c.business_id = ? AND c.is_active = 1
        ORDER BY c.name ASC`
@@ -386,7 +386,7 @@ export async function DELETE(request: NextRequest) {
       const prodCount = (
         db
           .prepare(
-            "SELECT COUNT(*) as c FROM products WHERE business_id = ? AND is_active = 1 AND LOWER(COALESCE(stock_category, '')) = LOWER(?)"
+            "SELECT COUNT(*) as c FROM products WHERE business_id = ? AND is_active = 1 AND LOWER(COALESCE(category, '')) = LOWER(?)"
           )
           .get(bizId, cat.name) as { c: number }
       ).c;

@@ -43,6 +43,7 @@ import {
   PageContainer,
 } from "@/components/ui/primitives";
 import { StatCard } from "@/components/ui/stat-card";
+import { downloadInvoicePdf } from "@/lib/pdf-invoice";
 import { QuotationsPanel } from "./quotations-panel";
 import { CustomerDetailDrawer } from "@/components/customers/customer-detail-drawer";
 import { InvoicePreviewModal } from "./invoice-preview-modal";
@@ -1040,6 +1041,17 @@ export function SalesClient({
                           >
                             Print
                           </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const r = await fetch(`/api/sales/${tx.id}`);
+                              if (r.ok) downloadInvoicePdf(await r.json());
+                              else showToast("Failed to generate invoice PDF.", "error");
+                            }}
+                            className="font-semibold text-indigo-600 hover:underline cursor-pointer"
+                          >
+                            PDF
+                          </button>
                           {tx.balance_due > 0 && tx.status !== "cancelled" && (
                             <button
                               type="button"
@@ -1341,14 +1353,26 @@ export function SalesClient({
                 </h2>
               </div>
               {data.transactions[0] && (
-                <button
-                  type="button"
-                  onClick={() => setPreviewInvoiceId(data.transactions[0].id)}
-                  className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#3478F6] hover:underline cursor-pointer"
-                >
-                  <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Print Preview</span>
-                </button>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const r = await fetch(`/api/sales/${data.transactions[0].id}`);
+                      if (r.ok) downloadInvoicePdf(await r.json());
+                    }}
+                    className="inline-flex items-center gap-1 text-[12px] font-semibold text-indigo-600 hover:underline cursor-pointer"
+                  >
+                    <span>Generate PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewInvoiceId(data.transactions[0].id)}
+                    className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#3478F6] hover:underline cursor-pointer"
+                  >
+                    <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Print</span>
+                  </button>
+                </div>
               )}
             </div>
 

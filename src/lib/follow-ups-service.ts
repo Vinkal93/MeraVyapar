@@ -125,16 +125,18 @@ export function getPaymentFollowUpsDashboard(
     )
     .all(businessId) as Array<Record<string, unknown>>;
 
-  const allFollowUps = db
-    .prepare(
-      `SELECT pfu.*, c.name as customer_name, c.phone as customer_phone, inv.invoice_no
-       FROM payment_follow_ups pfu
-       JOIN customers c ON c.id = pfu.customer_id
-       LEFT JOIN sales_invoices inv ON inv.id = pfu.invoice_id
-       WHERE pfu.business_id = ?
-       ORDER BY pfu.created_at DESC`
-    )
-    .all(businessId) as Array<Record<string, unknown>>;
+  const allFollowUps = (
+    db
+      .prepare(
+        `SELECT pfu.*, c.name as customer_name, c.phone as customer_phone, inv.invoice_no
+         FROM payment_follow_ups pfu
+         JOIN customers c ON c.id = pfu.customer_id
+         LEFT JOIN sales_invoices inv ON inv.id = pfu.invoice_id
+         WHERE pfu.business_id = ?
+         ORDER BY pfu.created_at DESC`
+      )
+      .all(businessId) as Array<Record<string, unknown>>
+  ).map((r) => ({ ...r }));
 
   const latestByCustomer = new Map<string, Record<string, unknown>>();
   for (const f of allFollowUps) {
@@ -421,10 +423,10 @@ export function getCustomerFollowUpDetail(businessId: string, customerId: string
     .get(businessId, customerId) as { total_billed: number; total_paid: number };
 
   return {
-    customer,
-    invoices,
-    payments,
-    followUps,
+    customer: { ...customer },
+    invoices: invoices.map((i) => ({ ...i })),
+    payments: payments.map((p) => ({ ...p })),
+    followUps: followUps.map((f) => ({ ...f })),
     ledgerSummary: {
       totalBilled: roundMoney(totalBilledRow.total_billed),
       totalPaid: roundMoney(totalBilledRow.total_paid),

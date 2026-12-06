@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import { Sparkles } from "lucide-react";
@@ -62,13 +63,12 @@ export function AppLayout({
                 Free Trial: <strong>{subscription.trialDaysRemaining}</strong>{" "}
                 day(s) remaining
               </span>
-              <button
-                type="button"
-                onClick={() => setPlanModalOpen(true)}
+              <Link
+                href="/plans"
                 className="rounded-lg bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 cursor-pointer"
               >
                 Upgrade Plan
-              </button>
+              </Link>
             </div>
           )}
           <main className="flex-1 min-w-0">

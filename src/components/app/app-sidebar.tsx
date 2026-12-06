@@ -301,11 +301,11 @@ export function AppSidebar({
             <div
               role="button"
               tabIndex={0}
-              onClick={() => window.dispatchEvent(new CustomEvent("mv:open-plans"))}
+              onClick={() => router.push("/plans")}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
-                  window.dispatchEvent(new CustomEvent("mv:open-plans"));
+                  router.push("/plans");
                 }
               }}
               className="w-full rounded-2xl border border-[#EAECF0] bg-[#F7F8FA] p-3 text-left transition-colors duration-150 hover:border-[#D0D5DD] hover:bg-[#F2F4F7] cursor-pointer dark:border-slate-700 dark:bg-slate-800/60 dark:hover:bg-slate-800"
@@ -356,7 +356,7 @@ export function AppSidebar({
           ) : (
             <button
               type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent("mv:open-plans"))}
+              onClick={() => router.push("/plans")}
               title="View Plan Details"
               className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#F59E0B] hover:bg-[#FEF3C7] cursor-pointer"
             >
