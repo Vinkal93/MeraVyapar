@@ -12,6 +12,14 @@ import {
 import { ErrorState, PageContainer } from "@/components/ui/primitives";
 import { GstClient } from "@/components/gst/gst-client";
 
+import { getDb } from "@/lib/db";
+
+function getCurrentIndianFY(): string {
+  const now = new Date();
+  const startYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+  return `${startYear}-${String((startYear + 1) % 100).padStart(2, "0")}`;
+}
+
 async function GstTaxContent() {
   await connection();
   const ctx = await requireSession();
@@ -33,7 +41,12 @@ async function GstTaxContent() {
     );
   }
 
-  const overview = getGstOverview(ctx.activeBusiness.id, "2026-27", "full_year");
+  const bizFyRow = getDb()
+    .prepare("SELECT financial_year FROM businesses WHERE id = ?")
+    .get(ctx.activeBusiness.id) as { financial_year?: string | null } | undefined;
+  const activeFy = bizFyRow?.financial_year?.trim() || getCurrentIndianFY();
+
+  const overview = getGstOverview(ctx.activeBusiness.id, activeFy, "full_year");
   const rules = listTaxRules(ctx.activeBusiness.id, true);
   const hsn = listHsnSac(ctx.activeBusiness.id);
   const missingHsn = getProductsMissingHsn(ctx.activeBusiness.id);
