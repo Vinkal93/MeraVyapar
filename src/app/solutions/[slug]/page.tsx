@@ -1,10 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowRight, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, ChevronRight } from "lucide-react";
 import { BUSINESS_SOLUTIONS } from "@/config/solutions";
 import { SITE_CONFIG } from "@/config/site";
-import { buildPageMetadata } from "@/lib/seo-engine";
+import {
+  buildBreadcrumbSchema,
+  buildFaqSchema,
+  buildPageMetadata,
+  buildSoftwareApplicationSchema,
+} from "@/lib/seo-engine";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 
@@ -30,10 +35,37 @@ export default async function SolutionDetailPage({
   const solution = BUSINESS_SOLUTIONS.find((s) => s.slug === slug);
   if (!solution) notFound();
 
+  const breadcrumbItems = [
+    { name: "Home", path: "/" },
+    { name: "Solutions", path: "/solutions" },
+    { name: solution.shortLabel, path: `/solutions/${solution.slug}` },
+  ];
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      buildSoftwareApplicationSchema(),
+      buildBreadcrumbSchema(breadcrumbItems),
+      ...(solution.faqs && solution.faqs.length > 0 ? [buildFaqSchema(solution.faqs)] : []),
+    ],
+  };
+
   return (
     <div className="min-h-screen bg-[#F7F9FF] text-[#171C31]">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
       <Navbar />
       <main className="mx-auto max-w-[1040px] px-4 py-14 sm:px-6 lg:px-8">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#68738A] mb-3">
+          <Link href="/" className="hover:text-[#171C31]">Home</Link>
+          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          <Link href="/solutions" className="hover:text-[#171C31]">Solutions</Link>
+          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="font-semibold text-[#171C31]">{solution.shortLabel}</span>
+        </nav>
+
         <Link
           href="/solutions"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#68738A] hover:text-[#171C31]"

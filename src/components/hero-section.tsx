@@ -44,28 +44,19 @@ export function HeroSection() {
               </span>
             </motion.div>
 
-            <motion.h1
-              {...fadeUp(0.06)}
-              className="mt-5 text-[clamp(2.25rem,4.6vw,3.5rem)] font-extrabold leading-[1.08] tracking-tight text-[#171C31]"
-            >
-              {SITE_CONFIG.name}
-            </motion.h1>
+            <h1 className="mt-5 text-[clamp(1.95rem,3.6vw,2.9rem)] font-extrabold leading-[1.12] tracking-tight text-[#171C31]">
+              Complete Billing, GST &amp; Inventory Management Software for Indian Businesses
+            </h1>
 
-            <motion.p
-              {...fadeUp(0.12)}
-              className="mt-2 text-[clamp(1.5rem,3vw,2.25rem)] font-bold leading-[1.2] tracking-tight text-[#171C31]"
-            >
-              Sab Kuch,{" "}
-              <span className="text-[#3978F6]">Ek Software</span> Mein
-            </motion.p>
+            <p className="mt-3 text-lg sm:text-xl font-bold leading-snug text-[#3978F6]">
+              {SITE_CONFIG.name} — Sab Kuch, Ek Software Mein
+            </p>
 
-            <motion.p
-              {...fadeUp(0.18)}
-              className="mt-4 max-w-[520px] text-base sm:text-[17px] leading-relaxed text-[#68738A]"
-            >
-              Billing, Sales, Purchase, Inventory, Reports aur bahut kuch... Ab
-              apne business ko digital banaye, aasani ke saath.
-            </motion.p>
+            <p className="mt-3 max-w-[540px] text-base sm:text-[17px] leading-relaxed text-[#68738A]">
+              Create fast GST &amp; non-GST invoices, track weighted-average stock
+              and purchases, manage customer dues and supplier payables, and review
+              live Profit &amp; Loss and business reports from any device.
+            </p>
 
             <motion.div
               {...fadeUp(0.24)}

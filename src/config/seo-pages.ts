@@ -837,6 +837,126 @@ export const SEO_LANDING_PAGES: Record<string, SeoLandingSpec> = {
     ctaLabel: "Read Full Blog Guides",
     ctaHref: "/blog",
   },
+  "/retail-pos-software": {
+    slug: "/retail-pos-software",
+    navLabel: "Retail POS Software",
+    category: "product",
+    badge: "Fast Counter POS Billing",
+    focusKeyword: "Retail POS Software",
+    secondaryKeywords:
+      "Retail Billing Software, Counter POS India, Barcode POS, Thermal Receipt Billing",
+    title: "Retail POS Software for Indian Shops & Supermarkets | Mera Vyapar",
+    description:
+      "Speed up retail counter checkout with barcode scanning, quick item search, Cash/UPI/Card split payments, thermal PDF bills, and live stock sync in Mera Vyapar.",
+    h1: "Fast Retail POS Software for Indian Counters",
+    subtitle:
+      "Bill walk-in and repeat customers in seconds with keyboard-driven search, barcode scanning, automatic GST calculation, and instant stock deduction.",
+    highlights: [
+      "F2 quick-billing shortcut and barcode/SKU search for busy counters",
+      "Support for Cash, UPI, Card, and Bank Transfer payment recording",
+      "Thermal (58mm/80mm) and A4 GST/non-GST invoice PDF printing",
+      "Automatic stock deduction and Cash-in-Hand ledger posting",
+    ],
+    workflows: [
+      {
+        step: "01",
+        title: "Scan or Search Products",
+        detail: "Look up items by name, SKU, or barcode with live available stock and selling price.",
+      },
+      {
+        step: "02",
+        title: "Apply Discounts & GST",
+        detail: "Apply item-level or bill-level discounts with automatic CGST/SGST or IGST calculation.",
+      },
+      {
+        step: "03",
+        title: "Collect Payment & Print",
+        detail: "Record full or partial payment, update customer udhar if needed, and print receipt.",
+      },
+    ],
+    useCases: [
+      "Kirana stores, supermarkets, electronics counters, hardware shops, and garment outlets",
+      "Multi-counter retail stores needing staff role permissions and cash closing",
+    ],
+    faqs: [
+      {
+        q: "Does Mera Vyapar Retail POS work with barcode scanners?",
+        a: "Yes. USB and Bluetooth barcode scanners work directly in the billing search field to add items instantly.",
+      },
+      {
+        q: "Can I bill without GST for exempt or composition items?",
+        a: "Yes. You can toggle GST settings or bill 0% / non-GST items cleanly.",
+      },
+    ],
+    relatedSlugs: [
+      "/billing-software",
+      "/barcode-billing-software",
+      "/inventory-management-software",
+      "/kirana-store-billing-software",
+    ],
+    ctaLabel: "Start Free POS Trial",
+    ctaHref: "/signup",
+  },
+  "/business-reports": {
+    slug: "/business-reports",
+    navLabel: "Business Reports",
+    category: "product",
+    badge: "CA-Ready Financial & Stock Reports",
+    focusKeyword: "Business Reports Software",
+    secondaryKeywords:
+      "Profit and Loss Software, Balance Sheet Report, GST Reports India, Stock Valuation Report",
+    title: "Business Reports Software — P&L, Balance Sheet & GST | Mera Vyapar",
+    description:
+      "Generate live Profit & Loss, Balance Sheet, Trial Balance, Day Book, Customer/Supplier Aging, Stock Valuation, and GSTR-1/3B reports in Excel and PDF.",
+    h1: "Real-Time Business Reports for Owners & Accountants",
+    subtitle:
+      "Track daily sales, COGS, Gross Profit, Net Profit, Cash & Bank balances, receivables, payables, and GST summaries without manual Excel work.",
+    highlights: [
+      "Profit & Loss statement with weighted-average COGS and operating expenses",
+      "Balanced Assets = Liabilities + Equity Balance Sheet and Trial Balance",
+      "Sales Register, Purchase Register, Stock Valuation, and Low-Stock reports",
+      "One-click export to Excel (.xlsx) and PDF for CA filing and audits",
+    ],
+    workflows: [
+      {
+        step: "01",
+        title: "Pick Report & Date Range",
+        detail: "Choose from General, Financial, Receivable, Payable, Inventory, or Statutory GST reports.",
+      },
+      {
+        step: "02",
+        title: "Inspect Bill-Level Drilldowns",
+        detail: "Click any KPI or party row to inspect underlying invoices, payments, and journal entries.",
+      },
+      {
+        step: "03",
+        title: "Export to Excel or PDF",
+        detail: "Download formatted reports for monthly review or share directly with your CA.",
+      },
+    ],
+    useCases: [
+      "Shopkeepers checking daily profit, cash position, and stock investment",
+      "Accountants and CAs reviewing Trial Balance, Balance Sheet, and GST returns",
+    ],
+    faqs: [
+      {
+        q: "How is Net Profit calculated in Mera Vyapar reports?",
+        a: "Net Profit is calculated from confirmed double-entry vouchers: Ex-Tax Sales Revenue minus Cost of Goods Sold (COGS) equals Gross Profit, minus Operating Expenses equals Net Profit.",
+      },
+      {
+        q: "Can I export reports for my Chartered Accountant?",
+        a: "Yes. Reports export to clean Excel (.xlsx) and PDF formats, including Trial Balance, P&L, Balance Sheet, Day Book, and GSTR summaries.",
+      },
+    ],
+    relatedSlugs: [
+      "/gst-billing-software",
+      "/inventory-management-software",
+      "/purchase-management-software",
+      "/pricing",
+    ],
+    ctaLabel: "Explore Live Reports",
+    ctaHref: "/signup",
+  },
 };
 
 export interface SeedBlogPost {
@@ -910,6 +1030,164 @@ If you operate a central warehouse and multiple branch shops, cloud software kee
 
 ## Making the Right Choice
 Choose desktop software only if your counter has no internet access at all. For most retail shops, wholesalers, and growing companies, cloud billing delivers better reliability and lower maintenance.`,
+  },
+  {
+    slug: "what-is-gst-billing-software",
+    title: "What Is GST Billing Software? Complete Guide for Indian Businesses",
+    excerpt:
+      "Understand how GST billing software automates CGST, SGST, IGST, HSN codes, e-way bills, and GSTR-1/3B summaries for Indian shops and traders.",
+    category: "GST Compliance",
+    tags: ["gst billing software", "gst invoice", "hsn code", "gstr-1"],
+    seoTitle: "What Is GST Billing Software? Guide for Indian Shops | Mera Vyapar",
+    seoDescription:
+      "Learn what GST billing software does, how CGST/SGST/IGST and HSN codes work on invoices, and how it simplifies GSTR-1 and GSTR-3B filing.",
+    contentMd: `## What Does GST Billing Software Do?
+GST billing software is an invoicing and accounting tool built for Indian Goods and Services Tax rules. Instead of calculating tax slabs manually on paper or spreadsheets, it applies the right CGST, SGST, or IGST rate per item and generates compliant tax invoices.
+
+## Key Features Every Shopkeeper Needs
+- Automatic intra-state (CGST + SGST) and inter-state (IGST) tax splitting
+- Support for tax-inclusive (MRP) and tax-exclusive pricing
+- HSN and SAC code storage per product or service
+- GSTR-1 B2B/B2C summaries, HSN summaries, and GSTR-3B tax liability reports
+
+## Why Manual GST Billing Creates Risk
+Manual tax calculation often causes rounding errors, mismatched invoice totals, and missing HSN summaries at month-end. Using GST billing software like Mera Vyapar keeps every invoice, credit note, and input tax credit (ITC) record organized from day one.`,
+  },
+  {
+    slug: "how-to-choose-billing-software-small-business",
+    title: "How to Choose Billing Software for a Small Business in India",
+    excerpt:
+      "A practical checklist for Indian shopkeepers to evaluate billing speed, inventory costing, party ledgers, GST flexibility, and total cost.",
+    category: "Business Guides",
+    tags: ["billing software", "small business", "pos", "accounting"],
+    seoTitle: "How to Choose Billing Software for a Small Business | Mera Vyapar",
+    seoDescription:
+      "Compare billing speed, weighted-average stock tracking, udhar ledgers, GST support, and pricing before picking billing software for your shop.",
+    contentMd: `## 1. Check Counter Speed & Ease of Use
+Your billing counter staff should be able to search items by name, SKU, or barcode and complete a bill in seconds. Keyboard shortcuts and clean invoice PDFs save time during peak hours.
+
+## 2. Verify Real Inventory & Profit Tracking
+Many basic billing apps only print bills without tracking true cost. Look for software that calculates Cost of Goods Sold (COGS) using weighted average purchase cost so your Gross Profit and Net Profit reflect reality.
+
+## 3. Look for Party Ledgers & Payment Follow-Ups
+Small businesses sell on credit. Make sure your billing software tracks customer receivables, supplier payables, partial payments, and due dates automatically.
+
+## 4. Flexible GST & Transparent Pricing
+Whether you are GST-registered today or starting without GST, choose software that lets you toggle GST settings cleanly and offers transparent monthly pricing with a free trial.`,
+  },
+  {
+    slug: "how-to-manage-stock-in-kirana-store",
+    title: "How to Manage Stock in a Kirana Store Without Missing Items",
+    excerpt:
+      "Practical steps for kirana and general stores to organize loose and packed items, unit conversions, reorder alerts, and daily stock checks.",
+    category: "Inventory Management",
+    tags: ["kirana store", "stock management", "unit conversion", "low stock"],
+    seoTitle: "How to Manage Stock in a Kirana Store | Mera Vyapar",
+    seoDescription:
+      "Learn how kirana store owners manage bulk-to-loose unit conversions, track daily stock value, and prevent out-of-stock losses.",
+    contentMd: `## Separate Bulk Purchases from Retail Units
+Kirana stores often buy staples like rice, flour, sugar, or oil in bags or cartons (for example, 1 bag = 50 kg) and sell them in smaller retail units. Configuring unit conversions ensures every retail sale deducts the right quantity from your main stock.
+
+## Track Fluctuating Mandi & Distributor Rates
+Wholesale prices change weekly. Weighted average costing automatically blends older stock cost with new purchase rates so you always know your true margin before setting shelf prices.
+
+## Use Low-Stock Thresholds on Fast Movers
+Set reorder alerts on top-selling daily essentials like milk, atta, tea, and cooking oil. Reviewing low-stock items every morning prevents lost sales.`,
+  },
+  {
+    slug: "purchase-and-sales-management-explained",
+    title: "Purchase and Sales Management Explained for Growing Businesses",
+    excerpt:
+      "See how purchase bills, sales invoices, returns, and inventory valuation connect in a clean double-entry workflow.",
+    category: "Accounting & Finance",
+    tags: ["purchase management", "sales management", "cogs", "double entry"],
+    seoTitle: "Purchase and Sales Management Explained | Mera Vyapar",
+    seoDescription:
+      "Understand how purchase bills increase inventory asset value, how sales record revenue and COGS, and how returns stay balanced.",
+    contentMd: `## Why Purchase Is Not an Instant Expense
+When you buy goods for resale, your money turns into Inventory Asset on your shelves — not an immediate loss. Only when you sell those items does their purchase cost move into Cost of Goods Sold (COGS).
+
+## How Sales Drive Revenue and Profit
+Each confirmed sales invoice records Sales Revenue (ex-tax), Output GST (if applicable), Cash/Bank or Accounts Receivable, and reduces Inventory Asset by the COGS of the sold quantity.
+
+## Handling Returns Cleanly
+When a customer returns sellable goods, stock is restored, revenue is reversed proportionally, and COGS is credited back. Connecting purchase and sales in one system keeps your Balance Sheet balanced at all times.`,
+  },
+  {
+    slug: "retail-vs-wholesale-billing-software",
+    title: "Retail vs Wholesale Billing Software: Key Differences Explained",
+    excerpt:
+      "Understand how counter speed, barcode POS, B2B GSTIN invoicing, credit limits, and bulk units differ between retail and wholesale workflows.",
+    category: "Business Guides",
+    tags: ["retail billing", "wholesale billing", "b2b invoicing", "pos"],
+    seoTitle: "Retail vs Wholesale Billing Software — Key Differences | Mera Vyapar",
+    seoDescription:
+      "Compare retail counter POS needs with wholesale B2B billing requirements like credit limits, party ledgers, and GSTR-1 B2B exports.",
+    contentMd: `## Speed at the Counter vs B2B Detail
+Retail counters prioritize fast barcode/SKU lookup, MRP-inclusive pricing, Cash/UPI receipts, and thermal receipt printing. Wholesale billing prioritizes buyer GSTIN, HSN summaries, interstate IGST, and payment due dates.
+
+## Credit Control & Party Ledgers
+While retail stores mostly serve walk-in customers and local khata accounts, wholesalers extend multi-week credit to retailers and contractors. Enforcing credit limits and tracking overdue bills is essential in wholesale trade.
+
+## Using One Flexible System
+Mera Vyapar supports both workflows in one workspace — fast F2 retail billing as well as B2B GST invoices, purchase orders, and party statements.`,
+  },
+  {
+    slug: "how-to-maintain-customer-outstanding-balances",
+    title: "How to Maintain Customer Outstanding Balances & Reduce Overdue Dues",
+    excerpt:
+      "Learn how to record credit sales, partial receipts, due dates, and structured follow-ups to keep cash flow healthy.",
+    category: "Accounting & Finance",
+    tags: ["customer receivables", "udhar", "payment follow-up", "cash flow"],
+    seoTitle: "How to Maintain Customer Outstanding Balances | Mera Vyapar",
+    seoDescription:
+      "Keep customer udhar accurate with invoice-linked ledgers, partial payment tracking, due date alerts, and payment follow-up logs.",
+    contentMd: `## Always Link Credit Sales to a Customer Profile
+Avoid writing udhar in rough notebooks. Recording every credit invoice under a customer profile creates a running debit/credit ledger with exact invoice numbers and due dates.
+
+## Record Partial Payments Immediately
+When a customer pays ₹4,000 against a ₹10,000 bill, log the receipt against that invoice right away. The remaining ₹6,000 stays visible in both the Customer Ledger and Accounts Receivable.
+
+## Use Scheduled Payment Follow-Ups
+Review today's dues and overdue balances daily, log follow-up notes, and share clear invoice balances so collections stay polite and predictable.`,
+  },
+  {
+    slug: "how-to-track-supplier-payments",
+    title: "How to Track Supplier Payments and Pending Purchase Bills",
+    excerpt:
+      "Keep supplier payables accurate by tracking original bill amounts, partial payments, payment dates, and purchase returns.",
+    category: "Accounting & Finance",
+    tags: ["supplier payables", "purchase bills", "accounts payable", "cash flow"],
+    seoTitle: "How to Track Supplier Payments & Pending Bills | Mera Vyapar",
+    seoDescription:
+      "Track original purchase bills, partial payments made, remaining supplier payables, and debit notes cleanly in Mera Vyapar.",
+    contentMd: `## Record Every Supplier Bill When Goods Arrive
+Enter the full supplier invoice (including GST and transport charges) as soon as stock is received. Even if you pay only part of the bill upfront, the remaining balance is tracked automatically under Supplier Payables.
+
+## Reconcile Partial Payments & Dates
+Recording each payment with its method (Cash or Bank/UPI) and date prevents duplicate payments and makes month-end supplier reconciliation fast.
+
+## Adjust Purchase Returns on Time
+Whenever damaged or excess items are sent back to a supplier, log a Purchase Return so both your inventory stock and supplier payable balance decrease accurately.`,
+  },
+  {
+    slug: "how-to-reduce-inventory-errors",
+    title: "How to Reduce Inventory Errors in Retail and Wholesale Shops",
+    excerpt:
+      "Prevent negative stock, missed purchase entries, and valuation mismatches with perpetual stock ledgers and regular audits.",
+    category: "Inventory Management",
+    tags: ["inventory errors", "stock audit", "negative stock", "weighted average"],
+    seoTitle: "How to Reduce Inventory Errors in Retail Shops | Mera Vyapar",
+    seoDescription:
+      "Eliminate stock mismatches and negative inventory using barcode SKUs, mandatory movement logs, and periodic cycle counts.",
+    contentMd: `## Block Accidental Negative Stock
+Selling items before entering purchase bills is the #1 cause of broken stock counts. Keeping negative stock disabled ensures every sale matches real on-shelf inventory.
+
+## Audit Every Stock Adjustment with Reasons
+Never overwrite stock numbers silently. Record stock increases or decreases with a clear reason (damage, expiry, or physical count) so your stock ledger stays traceable.
+
+## Perform Weekly Cycle Counts on High-Value Items
+Instead of counting the entire shop once a year, verify 15–20 fast-moving or high-value SKUs every week against your system's Stock Ledger.`,
   },
 ];
 
@@ -1011,5 +1289,19 @@ export const INITIAL_KEYWORD_MAP = [
     primary_keyword: "Billing software comparison",
     secondary_keywords: "Vyapar alternative, Cloud billing software vs desktop billing software",
     target_url: "/compare",
+  },
+  {
+    cluster_name: "Retail POS",
+    intent: "commercial",
+    primary_keyword: "Retail POS Software",
+    secondary_keywords: "Counter POS India, Barcode POS, Retail Billing Software",
+    target_url: "/retail-pos-software",
+  },
+  {
+    cluster_name: "Business Reports",
+    intent: "commercial",
+    primary_keyword: "Business Reports Software",
+    secondary_keywords: "Profit and Loss Software, Balance Sheet Report, GST Reports India",
+    target_url: "/business-reports",
   },
 ];

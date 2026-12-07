@@ -6,8 +6,10 @@ import { GrowthSection } from "@/components/growth-section";
 import { HeroSection } from "@/components/hero-section";
 import { Navbar } from "@/components/navbar";
 import { PricingSection } from "@/components/pricing-section";
+import { HomeSeoSections, HOME_FAQS } from "@/components/home-seo-sections";
 import { TrustedCategories } from "@/components/trusted-categories";
 import {
+  buildFaqSchema,
   buildOrganizationSchema,
   buildPageMetadata,
   buildSoftwareApplicationSchema,
@@ -25,6 +27,7 @@ export default function HomePage() {
       buildOrganizationSchema(),
       buildWebSiteSchema(),
       buildSoftwareApplicationSchema(),
+      buildFaqSchema(HOME_FAQS),
     ],
   };
 
@@ -41,6 +44,7 @@ export default function HomePage() {
         <FeaturesSection />
         <GrowthSection />
         <PricingSection />
+        <HomeSeoSections />
         <CtaSection />
       </main>
       <Footer />

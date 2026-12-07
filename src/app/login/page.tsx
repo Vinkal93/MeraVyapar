@@ -13,6 +13,7 @@ import { getSessionContext } from "@/lib/auth";
 export const metadata: Metadata = {
   title: "Login",
   description: "Sign in to your Mera Vyapar business management workspace.",
+  robots: { index: false, follow: false },
 };
 
 async function RedirectIfAuthenticated() {

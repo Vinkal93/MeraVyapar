@@ -6,6 +6,7 @@ export interface BusinessSolution {
   description: string;
   highlights: string[];
   workflows: Array<{ title: string; detail: string }>;
+  faqs?: Array<{ q: string; a: string }>;
 }
 
 export const BUSINESS_SOLUTIONS: BusinessSolution[] = [
@@ -159,6 +160,177 @@ export const BUSINESS_SOLUTIONS: BusinessSolution[] = [
       { title: "SAC Tax Invoicing", detail: "Create clean service invoices with SAC codes, GST breakdown, and payment terms." },
       { title: "Bank Reconciliation", detail: "Match bank statement deposits against client receipts and expenses." },
       { title: "CA-Ready Financials", detail: "Export Trial Balance, P&L, Balance Sheet, and GSTR-1/3B drafts." },
+    ],
+  },
+  {
+    slug: "retail",
+    title: "Retail Billing & Store Management Software",
+    shortLabel: "Retail",
+    tagline: "Fast counter billing, barcode lookup, and real-time stock control for retail shops.",
+    description:
+      "Built for Indian retail counters to issue GST or non-GST bills quickly, track daily cash and UPI collections, and monitor stock value at weighted average cost.",
+    highlights: [
+      "Quick counter checkout with SKU, item name, and barcode search",
+      "Customer credit limits, partial payments, and due follow-ups",
+      "Real-time stock deduction and low-stock alerts",
+      "Daily Gross Profit, Net Profit, and Cash/Bank closing summary",
+    ],
+    workflows: [
+      { title: "Fast Counter Invoicing", detail: "Create thermal or A4 bills in seconds with F2 shortcut and split payment modes." },
+      { title: "Customer Udhar Ledger", detail: "Record credit sales and partial receipts with automatic balance calculation." },
+      { title: "Daily Profit Visibility", detail: "Compare ex-tax sales against COGS and shop expenses at the end of every day." },
+    ],
+  },
+  {
+    slug: "kirana-store",
+    title: "Kirana Store Billing & Stock Software",
+    shortLabel: "Kirana Store",
+    tagline: "Manage grocery units, multi-rate purchases, and customer khata effortlessly.",
+    description:
+      "Designed for Indian kirana and general stores handling loose and packed items, unit conversions (kg, gram, bag, piece), frequent price changes, and regular customer khata.",
+    highlights: [
+      "Unit conversions (e.g. 1 bag = 50 kg) with automatic stock deduction",
+      "Weighted average cost tracking when wholesale mandi rates fluctuate",
+      "Customer khata with payment reminders and due date tracking",
+      "Mixed 0%, 5%, 12%, and 18% GST support on a single bill",
+    ],
+    workflows: [
+      { title: "Bulk Purchase Entry", detail: "Enter supplier bills in bags or cartons and sell in retail units automatically." },
+      { title: "Repeat Customer Khata", detail: "Track monthly household credit balances and settle part-payments cleanly." },
+      { title: "Reorder Alerts", detail: "Spot fast-moving staples before they hit zero stock." },
+    ],
+  },
+  {
+    slug: "wholesale",
+    title: "Wholesale Billing & B2B Accounting Software",
+    shortLabel: "Wholesale",
+    tagline: "B2B GST invoices, supplier payables, bulk stock, and party statements.",
+    description:
+      "Purpose-built for Indian wholesalers managing B2B GST invoicing, multi-line purchase bills, supplier credit, and party-wise aging.",
+    highlights: [
+      "B2B tax invoices with buyer GSTIN, HSN summary, and CGST/SGST/IGST",
+      "Purchase orders, partial receipts, and supplier payable ledgers",
+      "Customer credit limit enforcement and overdue bill tracking",
+      "GSTR-1 B2B export and CA-ready Trial Balance & Balance Sheet",
+    ],
+    workflows: [
+      { title: "B2B GST Billing", detail: "Issue interstate or intrastate tax invoices with automatic tax split." },
+      { title: "Supplier Payable Control", detail: "Track original bill, partial payments, and remaining dues per supplier." },
+      { title: "Receivables & Aging", detail: "Follow up on pending party invoices with ledger statements." },
+    ],
+  },
+  {
+    slug: "distribution",
+    title: "Distribution & Multi-Branch ERP Software",
+    shortLabel: "Distribution",
+    tagline: "Centralize warehouses, inter-branch transfers, and distributor receivables.",
+    description:
+      "Built for distributors and multi-branch traders managing godown stock, branch transfers, supplier bills, and E-Way Bill preparation.",
+    highlights: [
+      "Warehouse-wise stock visibility and inter-branch stock transfers",
+      "E-Way Bill JSON preparation for high-value dispatches",
+      "Distributor purchase returns, debit notes, and credit notes",
+      "Role-based access control for billing staff, managers, and accountants",
+    ],
+    workflows: [
+      { title: "Godown & Branch Sync", detail: "Transfer stock between main warehouse and retail branches with full audit trail." },
+      { title: "Credit & Dispatch Control", detail: "Check customer outstanding before confirming new credit dispatches." },
+      { title: "GST & ITC Reconciliation", detail: "Match supplier bills against GSTR-2B input tax credit records." },
+    ],
+  },
+  {
+    slug: "pharmacy",
+    title: "Pharmacy & Chemist Billing Software",
+    shortLabel: "Pharmacy",
+    tagline: "Tax-inclusive MRP billing, distributor returns, and clean stock logs.",
+    description:
+      "Built for medical stores and chemists needing fast MRP-inclusive GST billing, supplier purchase tracking, and audit-ready stock movement history.",
+    highlights: [
+      "Automatic MRP-inclusive GST back-calculation per line item",
+      "Fast item lookup by product name, SKU, or barcode",
+      "Supplier purchase returns and debit note ledger adjustments",
+      "Complete movement ledger showing every sale, purchase, and adjustment",
+    ],
+    workflows: [
+      { title: "MRP-Inclusive Counter Bills", detail: "Enter MRP and let Mera Vyapar calculate taxable value and CGST/SGST automatically." },
+      { title: "Distributor Purchase Entry", detail: "Record medicine distributor bills, partial payments, and input GST." },
+      { title: "Stock Audit Trail", detail: "Track every quantity change with user attribution and timestamp." },
+    ],
+  },
+  {
+    slug: "grocery",
+    title: "Grocery & Supermarket Billing Software",
+    shortLabel: "Grocery",
+    tagline: "High-speed barcode checkout, bulk SKU import, and category profit tracking.",
+    description:
+      "Ideal for grocery stores and mini-supermarkets handling hundreds of daily bills, mixed GST slabs, and frequent restocking.",
+    highlights: [
+      "Bulk CSV/Excel product import with opening stock and HSN codes",
+      "Line-level GST calculation for 0% essentials and 5%–18% packaged goods",
+      "Barcode counter billing with thermal and A4 invoice PDFs",
+      "Category-wise stock investment and expected profit visibility",
+    ],
+    workflows: [
+      { title: "Catalog Import", detail: "Import hundreds of grocery SKUs with opening quantities and thresholds." },
+      { title: "Fast Checkout", detail: "Scan items, accept UPI/Cash/Card, and print bills without queue delays." },
+      { title: "Margin & Overhead Control", detail: "Review daily Gross Profit minus store rent, staff salary, and electricity." },
+    ],
+  },
+  {
+    slug: "electronics",
+    title: "Electronics & Mobile Store Billing Software",
+    shortLabel: "Electronics",
+    tagline: "Controlled staff pricing, split payments, and HSN-compliant GST invoices.",
+    description:
+      "Tailored for mobile, laptop, and appliance dealers who need strict price-override permissions, advance/balance tracking, and clean GST reporting.",
+    highlights: [
+      "RBAC permissions to control staff discounts and price overrides",
+      "Record booking advances and balance due on high-value items",
+      "HSN-wise GST summary and GSTR-1 export for B2B & B2C sales",
+      "Weighted average purchase costing across supplier rate changes",
+    ],
+    workflows: [
+      { title: "Protected Counter Pricing", detail: "Prevent unauthorized discounts while letting cashiers bill approved rates." },
+      { title: "Advance & Balance Tracking", detail: "Accept partial UPI/card payments and track remaining customer balance." },
+      { title: "Warranty-Ready Invoices", detail: "Include detailed item descriptions and SKU/model info on PDF bills." },
+    ],
+  },
+  {
+    slug: "hardware",
+    title: "Hardware, Cement & Sanitary Store Software",
+    shortLabel: "Hardware",
+    tagline: "Contractor credit ledgers, bag/kg conversions, and E-Way Bill readiness.",
+    description:
+      "Built for hardware, cement, steel, and sanitaryware traders managing contractor credit accounts, multi-unit stock, and bulk supplier bills.",
+    highlights: [
+      "Unit conversions (bag, kg, box, piece) with weighted average cost",
+      "Contractor credit limits, due dates, and payment follow-up reminders",
+      "Quotation-to-invoice conversion for builder and contractor estimates",
+      "E-Way Bill preparation and double-entry Balance Sheet reporting",
+    ],
+    workflows: [
+      { title: "Quotation to Bill", detail: "Send estimates to contractors and convert approved quotes into GST invoices in one click." },
+      { title: "Multi-Rate Purchase Costing", detail: "Automatically average cement and steel purchase costs across shipments." },
+      { title: "Contractor Receivable Tracking", detail: "Monitor overdue balances and send payment reminders." },
+    ],
+  },
+  {
+    slug: "garments",
+    title: "Garments & Footwear Store Billing Software",
+    shortLabel: "Garments",
+    tagline: "Seasonal discounts, easy sales returns, and category stock valuation.",
+    description:
+      "Designed for apparel, boutique, and footwear stores managing seasonal markdowns, customer exchanges, and inventory investment tracking.",
+    highlights: [
+      "Item and bill-level discounts with automatic GST recalculation",
+      "One-step sales return processing that restores sellable stock and adjusts COGS",
+      "SKU/barcode tagging for fast trial-room to counter billing",
+      "Expected sales value and expected gross profit per product",
+    ],
+    workflows: [
+      { title: "Seasonal Sale Billing", detail: "Run percentage or fixed discounts without manual tax errors." },
+      { title: "Clean Exchanges & Returns", detail: "Process size/color returns while keeping stock and P&L accurate." },
+      { title: "Stock Investment View", detail: "See capital tied up in unsold stock and projected margin." },
     ],
   },
 ];

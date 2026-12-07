@@ -33,6 +33,10 @@ export const PRIVATE_DISALLOW_PATHS = [
   "/forgot-password",
   "/verify-email",
   "/su",
+  "/dues",
+  "/follow-ups",
+  "/plans",
+  "/verify/",
 ];
 
 export function getSiteUrl(): string {
@@ -64,13 +68,14 @@ export function ensureSeoCatalogSeeded(): void {
   const corePages = [
     {
       slug: "/",
-      title: "Mera Vyapar — Billing, GST & Inventory Management Software",
+      title: "Mera Vyapar – GST Billing, Inventory & Business Management Software",
       description:
-        "Manage sales, GST billing, inventory, purchases, customers and business operations with Mera Vyapar. Explore a smarter billing and business management solution.",
-      focus: "Mera Vyapar",
-      secondary: "Billing Software, GST Billing Software, Inventory Management Software",
+        "Manage billing, GST invoices, sales, purchases, inventory, customers, suppliers and business reports with Mera Vyapar. Simplify your business management with one powerful software.",
+      focus: "Billing Software India",
+      secondary:
+        "GST Billing Software, Business Management Software, Inventory Management Software, Billing Software for Small Business, Retail Billing Software, Online Billing Software",
       schema: "SoftwareApplication",
-      h1: "Manage your vyapar with confidence",
+      h1: "Complete Billing, GST & Inventory Management Software for Indian Businesses",
     },
     {
       slug: "/features",
@@ -169,6 +174,22 @@ export function ensureSeoCatalogSeeded(): void {
       p.h1
     );
   }
+
+  // Ensure homepage metadata reflects the latest primary SEO title/H1 if still on legacy default
+  db.prepare(
+    `UPDATE seo_pages
+     SET title = ?, description = ?, og_title = ?, og_description = ?,
+         focus_keyword = ?, secondary_keywords = ?, h1_text = ?, updated_at = datetime('now')
+     WHERE slug = '/' AND title = 'Mera Vyapar — Billing, GST & Inventory Management Software'`
+  ).run(
+    corePages[0].title,
+    corePages[0].description,
+    corePages[0].title,
+    corePages[0].description,
+    corePages[0].focus,
+    corePages[0].secondary,
+    corePages[0].h1
+  );
 
   for (const spec of Object.values(SEO_LANDING_PAGES)) {
     insertPage.run(
@@ -309,7 +330,10 @@ export function buildPageMetadata(
       : undefined;
 
   return {
-    title: slug === "/" ? { absolute: title } : title,
+    title:
+      slug === "/" || title.includes("Mera Vyapar")
+        ? { absolute: title }
+        : title,
     description,
     keywords: row?.focus_keyword
       ? [

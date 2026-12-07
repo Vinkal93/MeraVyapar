@@ -134,8 +134,47 @@ async function BlogPostContent({
                   </h2>
                 );
               }
+              if (block.startsWith("### ")) {
+                return (
+                  <h3 key={idx} className="text-lg font-bold text-[#101828] dark:text-slate-100 pt-2">
+                    {block.replace(/^###\s+/, "")}
+                  </h3>
+                );
+              }
+              if (block.split("\n").every((line) => line.trim().startsWith("- "))) {
+                return (
+                  <ul key={idx} className="list-disc pl-6 space-y-1.5">
+                    {block.split("\n").map((line, i) => (
+                      <li key={i}>{line.trim().replace(/^-\s+/, "")}</li>
+                    ))}
+                  </ul>
+                );
+              }
               return <p key={idx}>{block}</p>;
             })}
+          </div>
+
+          <div className="mt-8 rounded-2xl border border-[#EAECF0] dark:border-slate-800 bg-[#F9FAFB] dark:bg-slate-900/50 p-5">
+            <h2 className="text-sm font-bold text-[#101828] dark:text-slate-100">
+              Explore Related Software Modules
+            </h2>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link href="/billing-software" className="rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-[#3478F6] hover:underline">
+                Billing Software India
+              </Link>
+              <Link href="/gst-billing-software" className="rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-[#3478F6] hover:underline">
+                GST Billing Software
+              </Link>
+              <Link href="/inventory-management-software" className="rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-[#3478F6] hover:underline">
+                Inventory Management
+              </Link>
+              <Link href="/purchase-management-software" className="rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-[#3478F6] hover:underline">
+                Purchase Management
+              </Link>
+              <Link href="/business-reports" className="rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-[#3478F6] hover:underline">
+                Business Reports
+              </Link>
+            </div>
           </div>
 
           <div className="mt-10 rounded-2xl border border-[#EAECF0] dark:border-slate-800 bg-[#F4F8FF] dark:bg-slate-900 p-6 flex flex-wrap items-center justify-between gap-4">

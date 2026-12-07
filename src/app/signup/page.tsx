@@ -13,6 +13,7 @@ import { getSessionContext } from "@/lib/auth";
 export const metadata: Metadata = {
   title: "Start Free Trial",
   description: "Create your Mera Vyapar account and set up your business workspace.",
+  robots: { index: false, follow: false },
 };
 
 async function RedirectIfAuthenticated() {
