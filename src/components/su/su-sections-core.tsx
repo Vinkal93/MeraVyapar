@@ -932,7 +932,12 @@ export function PlansSection({
                 <CustomBadge tone={p.is_active ? "green" : "neutral"}>
                   v{p.current_version} • {p.is_active ? "Active" : "Draft"}
                 </CustomBadge>
-                {p.is_recommended ? <CustomBadge tone="purple">Recommended</CustomBadge> : null}
+                <div className="flex items-center gap-1.5">
+                  <CustomBadge tone={p.gst_enabled ? "blue" : "neutral"}>
+                    {p.gst_enabled ? `+${p.gst_rate ?? 18}% GST` : "No GST"}
+                  </CustomBadge>
+                  {p.is_recommended ? <CustomBadge tone="purple">Recommended</CustomBadge> : null}
+                </div>
               </div>
               <h3 className="text-base font-bold text-[#101828] dark:text-slate-100">{p.name}</h3>
               <p className="text-xs text-[#667085] dark:text-slate-400 mt-1">
@@ -1058,7 +1063,7 @@ export function PlansSection({
                 />
               </div>
             </div>
-            <div className="flex items-center gap-4 pt-1">
+            <div className="flex flex-wrap items-center gap-4 pt-1">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
@@ -1079,6 +1084,31 @@ export function PlansSection({
                 />
                 Recommended Badge
               </label>
+              <label className="flex items-center gap-2 cursor-pointer font-semibold text-[#3478F6]">
+                <input
+                  type="checkbox"
+                  checked={Boolean(editing.gst_enabled)}
+                  onChange={(e) =>
+                    setEditing({ ...editing, gst_enabled: e.target.checked ? 1 : 0 })
+                  }
+                />
+                Enable GST on Payment
+              </label>
+              {Boolean(editing.gst_enabled) && (
+                <div className="flex items-center gap-1.5">
+                  <span>GST %:</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={28}
+                    value={Number(editing.gst_rate ?? 18)}
+                    onChange={(e) =>
+                      setEditing({ ...editing, gst_rate: Number(e.target.value) })
+                    }
+                    className="w-16 h-7 px-2 rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900"
+                  />
+                </div>
+              )}
             </div>
             <div className="flex justify-end gap-2 pt-3">
               <CustomButton variant="secondary" onClick={() => setEditing(null)}>
@@ -1103,8 +1133,10 @@ export function PlansSection({
                       grace_days: editing.grace_days,
                       is_active: Boolean(editing.is_active),
                       is_recommended: Boolean(editing.is_recommended),
+                      gst_enabled: Boolean(editing.gst_enabled),
+                      gst_rate: Number(editing.gst_rate ?? 18),
                     },
-                    "Plan saved & versioned"
+                    "Plan saved & synced"
                   );
                   if (ok) setEditing(null);
                 }}

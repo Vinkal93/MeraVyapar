@@ -771,6 +771,49 @@ export function TicketsSection({
   );
 }
 
+const ANNOUNCEMENT_TEMPLATES = [
+  {
+    key: "ticker_offer",
+    label: "Ticker Offer Banner",
+    placement: "ticker",
+    type: "info",
+    title: "Special Launch Offer",
+    message: "Start your 7-day Free Trial on Mera Vyapar Pro — GST, Inventory & Accounting!",
+    ctaLabel: "Start Free Trial",
+    ctaHref: "/signup",
+  },
+  {
+    key: "landing_popup",
+    label: "Landing Offer Popup",
+    placement: "landing_popup",
+    type: "release",
+    title: "Flat 20% Off Annual Plans",
+    message: "Upgrade your shop to Mera Vyapar Pro and automate GST, stock valuation, and reports.",
+    ctaLabel: "Claim Offer",
+    ctaHref: "/pricing",
+  },
+  {
+    key: "subscribe_popup",
+    label: "Subscribe Popup",
+    placement: "subscribe_popup",
+    type: "info",
+    title: "Unlock Full GST & Reports",
+    message: "Subscribe to Starter (₹499) or Pro (₹999) for unlimited cloud billing & backup.",
+    ctaLabel: "View Plans",
+    ctaHref: "/plans",
+  },
+  {
+    key: "login_popup",
+    label: "Post-Login Offer Popup",
+    placement: "login_popup",
+    type: "release",
+    title: "Welcome Back! Pro Upgrade Available",
+    message: "Enable GSTR-1/3B exports, E-Way Bill & multi-branch control with Pro.",
+    ctaLabel: "Upgrade Now",
+    ctaHref: "/plans",
+  },
+] as const;
+
 export function AnnouncementsSection({
   snapshot,
   callAction,
@@ -783,36 +826,89 @@ export function AnnouncementsSection({
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
   const [type, setType] = useState("info");
+  const [placement, setPlacement] = useState("ticker");
+  const [templateKey, setTemplateKey] = useState("");
+  const [ctaLabel, setCtaLabel] = useState("");
+  const [ctaHref, setCtaHref] = useState("/plans");
 
   return (
     <div className="space-y-5">
       <div className="rounded-2xl border border-[#EAECF0] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3 text-xs">
-        <div className="flex items-center gap-2">
-          <Bell className="h-4 w-4 text-[#3478F6]" />
-          <h3 className="text-sm font-semibold">Publish Platform Announcement</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Bell className="h-4 w-4 text-[#3478F6]" />
+            <h3 className="text-sm font-semibold">Publish Announcement, Popup Offer or Ticker Banner</h3>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {ANNOUNCEMENT_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.key}
+                type="button"
+                onClick={() => {
+                  setTemplateKey(tpl.key);
+                  setPlacement(tpl.placement);
+                  setType(tpl.type);
+                  setTitle(tpl.title);
+                  setMessage(tpl.message);
+                  setCtaLabel(tpl.ctaLabel);
+                  setCtaHref(tpl.ctaHref);
+                }}
+                className="rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-[#F9FAFB] dark:bg-slate-800 px-2.5 py-1 text-[11px] font-semibold hover:border-[#3478F6] cursor-pointer"
+              >
+                {tpl.label}
+              </button>
+            ))}
+          </div>
         </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Announcement title..."
-            className="sm:col-span-2 h-9 px-3 rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900"
+            placeholder="Announcement / Offer title..."
+            className="h-9 px-3 rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900"
           />
+          <select
+            value={placement}
+            onChange={(e) => setPlacement(e.target.value)}
+            className="h-9 px-3 rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900"
+          >
+            <option value="ticker">Top Ticker Notification Banner</option>
+            <option value="landing_popup">Landing Page Offer Popup</option>
+            <option value="subscribe_popup">Subscribe Offer Popup</option>
+            <option value="login_popup">Post-Login Offer Popup</option>
+          </select>
           <select
             value={type}
             onChange={(e) => setType(e.target.value)}
             className="h-9 px-3 rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900"
           >
-            <option value="info">Info Banner</option>
-            <option value="release">Release Note</option>
+            <option value="info">Info / Promo</option>
+            <option value="release">Release / Offer</option>
             <option value="warning">Maintenance Notice</option>
           </select>
         </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <input
+            value={ctaLabel}
+            onChange={(e) => setCtaLabel(e.target.value)}
+            placeholder="CTA Button Text (e.g. Upgrade Now)"
+            className="h-9 px-3 rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900"
+          />
+          <input
+            value={ctaHref}
+            onChange={(e) => setCtaHref(e.target.value)}
+            placeholder="CTA Link (e.g. /plans or /signup)"
+            className="h-9 px-3 rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900"
+          />
+        </div>
+
         <textarea
           rows={2}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
-          placeholder="Message visible to targeted merchant workspaces..."
+          placeholder="Message visible to visitors or logged-in merchants..."
           className="w-full p-3 rounded-lg border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900"
         />
         <div className="flex justify-end">
@@ -821,12 +917,21 @@ export function AnnouncementsSection({
             onClick={async () => {
               const ok = await callAction(
                 "save_announcement",
-                { title, message, type },
+                {
+                  title,
+                  message,
+                  type,
+                  placement,
+                  template_key: templateKey || undefined,
+                  cta_label: ctaLabel || undefined,
+                  cta_href: ctaHref || undefined,
+                },
                 "Announcement published"
               );
               if (ok) {
                 setTitle("");
                 setMessage("");
+                setCtaLabel("");
               }
             }}
           >
@@ -845,17 +950,36 @@ export function AnnouncementsSection({
             className="rounded-xl border border-[#EAECF0] dark:border-slate-800 bg-white dark:bg-slate-900 p-4 text-xs flex items-start justify-between gap-4"
           >
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <CustomBadge tone={a.is_active ? "green" : "neutral"}>
+                  {a.is_active ? "ON" : "OFF"}
+                </CustomBadge>
                 <CustomBadge tone={a.type === "warning" ? "orange" : "blue"}>
-                  {a.type}
+                  {a.placement || "ticker"}
                 </CustomBadge>
                 <span className="font-semibold text-sm">{a.title}</span>
               </div>
               <p className="text-[#667085] mt-1">{a.message}</p>
             </div>
-            <span className="text-[11px] text-[#667085] shrink-0">
-              {a.created_at?.slice(0, 10)}
-            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <CustomButton
+                size="sm"
+                variant="secondary"
+                disabled={busy}
+                onClick={() =>
+                  callAction(
+                    "toggle_announcement",
+                    { id: a.id, isActive: !a.is_active },
+                    a.is_active ? "Announcement turned OFF" : "Announcement turned ON"
+                  )
+                }
+              >
+                {a.is_active ? "Turn Off" : "Turn On"}
+              </CustomButton>
+              <span className="text-[11px] text-[#667085]">
+                {a.created_at?.slice(0, 10)}
+              </span>
+            </div>
           </div>
         ))}
       </div>

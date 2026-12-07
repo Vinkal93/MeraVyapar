@@ -26,11 +26,11 @@ export function HeroSection() {
       {/* Decorative background shapes */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-28 -right-24 h-[440px] w-[440px] rounded-full bg-[#EAF1FF]/80 blur-3xl"
+        className="pointer-events-none absolute -top-28 -right-24 h-[440px] w-[440px] rounded-full bg-[#EAF1FF]/80 dark:bg-[#1e3a8a]/20 blur-3xl"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-24 right-1/4 h-[320px] w-[320px] rounded-full bg-[#F0EEFF]/80 blur-3xl"
+        className="pointer-events-none absolute top-24 right-1/4 h-[320px] w-[320px] rounded-full bg-[#F0EEFF]/80 dark:bg-[#312e81]/20 blur-3xl"
       />
 
       <div className="relative mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">

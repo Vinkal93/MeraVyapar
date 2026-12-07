@@ -1,9 +1,54 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Sparkles } from "lucide-react";
 import { SITE_CONFIG } from "@/config/site";
 import { MotionReveal } from "./motion-primitives";
 
+interface LivePlan {
+  id: string;
+  slug: string;
+  name: string;
+  short_description: string;
+  badge: string;
+  monthly_price: number;
+  is_recommended: number;
+  gst_enabled?: number;
+  gst_rate?: number;
+}
+
 export function PricingSection() {
+  const [livePlans, setLivePlans] = useState<LivePlan[] | null>(null);
+
+  useEffect(() => {
+    fetch("/api/public/plans", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json: { plans?: LivePlan[] } | null) => {
+        if (json?.plans && json.plans.length > 0) {
+          setLivePlans(json.plans);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const cards = livePlans
+    ? livePlans.map((lp) => ({
+        id: lp.slug,
+        name: lp.name,
+        subtitle: lp.short_description || lp.badge || "Cloud Business Plan",
+        price: lp.monthly_price > 0 ? `₹${lp.monthly_price}` : "Free",
+        period: lp.monthly_price > 0 ? (lp.gst_enabled ? `/ month + ${lp.gst_rate ?? 18}% GST` : "/ month") : "7-day trial",
+        popular: Boolean(lp.is_recommended),
+        features: [
+          lp.gst_enabled ? `GST Included (${lp.gst_rate ?? 18}% on checkout)` : "No GST added at checkout",
+          lp.short_description || "Cloud Billing, Inventory & Party Ledgers",
+          "Real-Time Backup & Multi-Device Access",
+        ],
+        ctaLabel: lp.monthly_price > 0 ? "Subscribe Now" : "Start Free Trial",
+        ctaHref: "/signup",
+      }))
+    : SITE_CONFIG.pricingPlans;
   return (
     <section id="pricing" className="py-14 sm:py-20 bg-white">
       <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
@@ -37,7 +82,7 @@ export function PricingSection() {
           {/* Right 3 Pricing Cards */}
           <div className="lg:col-span-8">
             <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-              {SITE_CONFIG.pricingPlans.map((plan, index) => {
+              {cards.map((plan, index) => {
                 const isPopular = Boolean(plan.popular);
                 return (
                   <MotionReveal key={plan.id} delay={index * 0.06}>

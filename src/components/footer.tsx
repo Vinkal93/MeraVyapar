@@ -147,6 +147,12 @@ export function Footer() {
           </p>
           <p>Designed for Indian SMBs</p>
         </div>
+
+        <div className="mt-6 overflow-hidden pt-2 text-center select-none" aria-hidden="true">
+          <p className="text-[clamp(2.75rem,10vw,7.5rem)] font-black leading-none tracking-tighter text-[#171C31]/[0.06] dark:text-white/[0.06]">
+            Mera Vyapar
+          </p>
+        </div>
       </div>
     </footer>
   );

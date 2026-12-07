@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Activity,
   BadgePercent,
@@ -66,7 +66,7 @@ const NAV_ITEMS: Array<{
   { id: "payments", label: "Payments & Refunds", icon: FileText },
   { id: "reports", label: "Revenue Reports", icon: BarChart3 },
   { id: "users", label: "Users & Staff", icon: Users },
-  { id: "tickets", label: "Support Tickets", icon: Ticket },
+  { id: "tickets", label: "Support Queries", icon: Ticket },
   { id: "announcements", label: "Announcements", icon: Bell },
   { id: "audit", label: "Audit Logs", icon: ShieldCheck },
   { id: "health", label: "System Health", icon: HeartPulse },
@@ -99,6 +99,19 @@ export function SuPortalClient({
   const [busy, setBusy] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
   const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
+
+  useEffect(() => {
+    if (!sessionEmail || activeSection !== "tickets") return;
+    const timer = setInterval(() => {
+      fetch("/api/su/control")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json) => {
+          if (json && json.plans) setSnapshot(json);
+        })
+        .catch(() => {});
+    }, 10000);
+    return () => clearInterval(timer);
+  }, [sessionEmail, activeSection]);
 
   function showToast(type: "ok" | "err", msg: string) {
     setToast({ type, msg });

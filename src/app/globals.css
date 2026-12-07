@@ -74,6 +74,7 @@ html.dark .bg-white {
 
 html.dark .bg-white\/95,
 html.dark .bg-white\/92,
+html.dark .bg-white\/90,
 html.dark .bg-white\/80,
 html.dark .bg-white\/75,
 html.dark .bg-white\/60 {
@@ -84,10 +85,30 @@ html.dark .bg-\[\#F7F8FA\],
 html.dark .bg-\[\#F7F8FA\]\/70,
 html.dark .bg-\[\#F7F9FF\],
 html.dark .bg-\[\#F7F9FF\]\/80,
+html.dark .bg-\[\#F8FAFC\],
+html.dark .bg-\[\#F4F8FF\],
 html.dark .bg-\[\#F9FAFB\],
 html.dark .bg-\[\#FAFBFD\],
-html.dark .bg-\[\#F2F4F7\] {
+html.dark .bg-\[\#F2F4F7\],
+html.dark .bg-gray-50,
+html.dark .bg-gray-100 {
   background-color: #0f172a !important;
+}
+
+html.dark .border-gray-100,
+html.dark .border-gray-200 {
+  border-color: #1e293b !important;
+}
+
+html.dark .text-gray-900,
+html.dark .text-gray-800 {
+  color: #f1f5f9 !important;
+}
+
+html.dark .text-gray-700,
+html.dark .text-gray-600,
+html.dark .text-gray-500 {
+  color: #94a3b8 !important;
 }
 
 /* Pastel StatCard & Quick Action surfaces in Dark Mode */
@@ -147,8 +168,13 @@ html.dark .bg-\[\#FFEDD5\] {
 html.dark .bg-\[\#FEE2E2\] {
   background-color: rgba(239, 68, 68, 0.2) !important;
 }
-html.dark .bg-\[\#EAF1FF\] {
-  background-color: rgba(57, 120, 246, 0.18) !important;
+html.dark .bg-\[\#EAF1FF\],
+html.dark .bg-\[\#EAF1FF\]\/80 {
+  background-color: rgba(57, 120, 246, 0.14) !important;
+}
+html.dark .bg-\[\#F0EEFF\],
+html.dark .bg-\[\#F0EEFF\]\/80 {
+  background-color: rgba(109, 90, 230, 0.14) !important;
 }
 
 /* Hover states in Dark Mode */

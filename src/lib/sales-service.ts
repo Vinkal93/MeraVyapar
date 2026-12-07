@@ -1088,7 +1088,7 @@ export function getInvoiceDetails(businessId: string, invoiceId: string) {
   if (!invoice) return null;
 
   const business = db
-    .prepare("SELECT name, gstin, address, phone, email, currency FROM businesses WHERE id = ?")
+    .prepare("SELECT name, gstin, address, phone, email, currency, logo_url, signature_url FROM businesses WHERE id = ?")
     .get(businessId) as Record<string, unknown> | undefined;
 
   const items = db

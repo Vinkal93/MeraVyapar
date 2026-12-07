@@ -3,6 +3,7 @@ import { getDb, withFirestoreFlush } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { assertPermission, getSessionContext } from "@/lib/auth";
 import { ensureInvoiceVerificationToken } from "@/lib/invoice-verification-service";
+import { getSiteUrl } from "@/lib/seo-engine";
 import {
   cancelSalesInvoice,
   getInvoiceDetails,
@@ -35,34 +36,36 @@ export async function GET(
     .get(ctx.activeBusiness.id) as Record<string, unknown> | undefined;
 
   const verificationToken = ensureInvoiceVerificationToken(ctx.activeBusiness.id, id);
-  const origin = process.env.NEXT_PUBLIC_APP_URL || "https://meravyapar.in";
+  const reqHost = _req.headers.get("x-forwarded-host") || _req.headers.get("host");
+  const reqProto = _req.headers.get("x-forwarded-proto") || (reqHost?.includes("localhost") ? "http" : "https");
+  const origin = reqHost ? `${reqProto}://${reqHost}` : getSiteUrl();
   const verificationUrl = `${origin.replace(/\/$/, "")}/verify/invoice/${verificationToken}`;
-  const qrDataUrl = await QRCode.toDataURL(verificationUrl, { margin: 1, width: 120 }).catch(() => null);
+  const qrDataUrl = await QRCode.toDataURL(verificationUrl, { margin: 1, width: 140 }).catch(() => null);
 
   return NextResponse.json({
     ...details,
     verificationToken,
     verificationUrl,
     qrDataUrl,
-    customization: prefs
-      ? {
-          templateId: prefs.invoice_template_id,
-          primaryColor: prefs.invoice_primary_color,
-          secondaryColor: prefs.invoice_secondary_color,
-          paperSize: prefs.invoice_paper_size,
-          showHsn: Boolean(prefs.show_hsn ?? 1),
-          showTaxBreakdown: Boolean(prefs.show_tax_breakdown ?? 1),
-          showBankDetails: Boolean(prefs.show_bank_details ?? 0),
-          showUpiQr: Boolean(prefs.show_upi_qr ?? 0),
-          showSignature: Boolean(prefs.show_signature ?? 1),
-          footerText: prefs.invoice_footer,
-          termsText: prefs.default_terms,
-          bankName: prefs.bank_name,
-          accountNumber: prefs.account_number,
-          ifsc: prefs.ifsc,
-          upiId: prefs.upi_id,
-        }
-      : undefined,
+    customization: {
+      templateId: prefs?.invoice_template_id ?? undefined,
+      primaryColor: prefs?.invoice_primary_color ?? undefined,
+      secondaryColor: prefs?.invoice_secondary_color ?? undefined,
+      paperSize: prefs?.invoice_paper_size ?? undefined,
+      showHsn: Boolean(prefs?.show_hsn ?? 1),
+      showTaxBreakdown: Boolean(prefs?.show_tax_breakdown ?? 1),
+      showBankDetails: Boolean(prefs?.show_bank_details ?? 0),
+      showUpiQr: Boolean(prefs?.show_upi_qr ?? 0),
+      showSignature: Boolean(prefs?.show_signature ?? 1),
+      signatureUrl: (details.business as { signature_url?: string | null } | null)?.signature_url ?? null,
+      logoUrl: (details.business as { logo_url?: string | null } | null)?.logo_url ?? null,
+      footerText: prefs?.invoice_footer ?? undefined,
+      termsText: prefs?.default_terms ?? undefined,
+      bankName: prefs?.bank_name ?? undefined,
+      accountNumber: prefs?.account_number ?? undefined,
+      ifsc: prefs?.ifsc ?? undefined,
+      upiId: prefs?.upi_id ?? undefined,
+    },
   });
 }
 

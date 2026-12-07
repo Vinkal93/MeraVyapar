@@ -60,6 +60,8 @@ export interface SuPlan {
   grace_days: number;
   is_recommended: number;
   is_active: number;
+  gst_enabled?: number;
+  gst_rate?: number;
   current_version: number;
   entitlements: SuPlanEntitlement[];
 }
@@ -185,6 +187,10 @@ export interface SuAnnouncement {
   title: string;
   message: string;
   type: string;
+  placement?: string;
+  template_key?: string | null;
+  cta_label?: string | null;
+  cta_href?: string | null;
   target_audience: string;
   target_plan: string | null;
   start_date: string | null;

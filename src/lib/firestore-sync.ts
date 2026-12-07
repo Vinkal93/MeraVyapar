@@ -83,6 +83,7 @@ export const TABLE_SYNC_ORDER: string[] = [
   "saas_rate_limit_policies",
   "saas_support_tickets",
   "saas_support_replies",
+  "public_support_queries",
   "saas_announcements",
   "saas_platform_audit_logs",
   "seo_pages",

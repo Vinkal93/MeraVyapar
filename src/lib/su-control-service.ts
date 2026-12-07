@@ -631,6 +631,8 @@ export function savePlan(
     grace_days?: number;
     is_recommended?: boolean;
     is_active?: boolean;
+    gst_enabled?: boolean;
+    gst_rate?: number;
     entitlements?: Array<{ feature_code: string; enabled: boolean; limit_value: number | null }>;
   }
 ) {
@@ -657,6 +659,7 @@ export function savePlan(
            name = ?, short_description = ?, badge = ?,
            monthly_price = ?, quarterly_price = ?, half_yearly_price = ?, annual_price = ?,
            trial_days = ?, grace_days = ?, is_recommended = ?, is_active = ?,
+           gst_enabled = ?, gst_rate = ?,
            version = ?, updated_at = datetime('now')
          WHERE id = ?`
       ).run(
@@ -671,6 +674,8 @@ export function savePlan(
         Number(input.grace_days ?? 3),
         input.is_recommended ? 1 : 0,
         input.is_active === false ? 0 : 1,
+        input.gst_enabled ? 1 : 0,
+        Math.max(0, Number(input.gst_rate ?? 18)),
         nextVer,
         planId
       );
@@ -680,8 +685,8 @@ export function savePlan(
         `INSERT INTO saas_plans (
            id, slug, name, short_description, description, badge,
            monthly_price, quarterly_price, half_yearly_price, annual_price,
-           trial_days, grace_days, is_recommended, is_active, version
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
+           trial_days, grace_days, is_recommended, is_active, gst_enabled, gst_rate, version
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
       ).run(
         planId,
         slug,
@@ -696,7 +701,9 @@ export function savePlan(
         Number(input.trial_days || 0),
         Number(input.grace_days ?? 3),
         input.is_recommended ? 1 : 0,
-        input.is_active === false ? 0 : 1
+        input.is_active === false ? 0 : 1,
+        input.gst_enabled ? 1 : 0,
+        Math.max(0, Number(input.gst_rate ?? 18))
       );
     }
 
@@ -1253,12 +1260,48 @@ export function listSupportTickets() {
        ORDER BY t.created_at DESC LIMIT 100`
     )
     .all() as Array<Record<string, unknown>>;
-  return rows.map((t) => {
+  const ticketItems = rows.map((t) => {
     const replies = db
       .prepare("SELECT * FROM saas_support_replies WHERE ticket_id = ? ORDER BY created_at ASC")
       .all(String(t.id)) as Array<Record<string, unknown>>;
-    return { ...t, replies: replies.map((r) => ({ ...r })) };
+    return { ...t, source: "workspace", replies: replies.map((r) => ({ ...r })) };
   });
+
+  const publicQueries = db
+    .prepare("SELECT * FROM public_support_queries ORDER BY created_at DESC LIMIT 100")
+    .all() as Array<Record<string, unknown>>;
+  const queryItems = publicQueries.map((q) => ({
+    id: String(q.id),
+    ticket_no: String(q.query_no),
+    business_id: "website",
+    business_name: String(q.name || "Website Visitor"),
+    user_email: `${String(q.email || "")}${q.phone ? ` (${String(q.phone)})` : ""}`,
+    subject: `[Website] ${String(q.subject || "Support Query")}`,
+    description: String(q.message || ""),
+    category: "website_query",
+    priority: "medium",
+    status: String(q.status || "open"),
+    created_at: String(q.created_at || ""),
+    updated_at: String(q.updated_at || ""),
+    source: "website",
+    replies: q.admin_note
+      ? [
+          {
+            id: `note_${String(q.id)}`,
+            author_type: "admin",
+            author_name: "Super Admin",
+            message: String(q.admin_note),
+            created_at: String(q.updated_at || q.created_at || ""),
+          },
+        ]
+      : [],
+  }));
+
+  return [...queryItems, ...ticketItems].sort((a, b) =>
+    String((b as { created_at?: string }).created_at || "").localeCompare(
+      String((a as { created_at?: string }).created_at || "")
+    )
+  );
 }
 
 export function createSupportTicket(input: {
@@ -1293,6 +1336,27 @@ export function replyAndUpdateTicket(
   input: { ticketId: string; message?: string; status?: string; isInternalNote?: boolean }
 ) {
   const db = getDb();
+  if (input.ticketId.startsWith("qry_")) {
+    if (input.message?.trim()) {
+      db.prepare(
+        "UPDATE public_support_queries SET admin_note = ?, updated_at = datetime('now') WHERE id = ?"
+      ).run(input.message.trim(), input.ticketId);
+    }
+    if (input.status) {
+      db.prepare(
+        "UPDATE public_support_queries SET status = ?, updated_at = datetime('now') WHERE id = ?"
+      ).run(input.status, input.ticketId);
+    }
+    recordPlatformAudit(db, {
+      actorEmail,
+      action: "Website Support Query Updated",
+      targetType: "public_support_query",
+      targetId: input.ticketId,
+      afterState: { status: input.status },
+    });
+    return;
+  }
+
   if (input.message?.trim()) {
     db.prepare(
       `INSERT INTO saas_support_replies (id, ticket_id, author_type, author_name, message, is_internal_note)
@@ -1333,6 +1397,10 @@ export function saveAnnouncement(
     title: string;
     message: string;
     type?: string;
+    placement?: string;
+    template_key?: string;
+    cta_label?: string;
+    cta_href?: string;
     target_audience?: string;
     target_plan?: string;
     start_date?: string;
@@ -1342,13 +1410,19 @@ export function saveAnnouncement(
   const db = getDb();
   const id = `ann_${crypto.randomUUID()}`;
   db.prepare(
-    `INSERT INTO saas_announcements (id, title, message, type, target_audience, target_plan, start_date, end_date, is_active)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`
+    `INSERT INTO saas_announcements (
+       id, title, message, type, placement, template_key, cta_label, cta_href,
+       target_audience, target_plan, start_date, end_date, is_active
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
   ).run(
     id,
     input.title.trim(),
     input.message.trim(),
     input.type || "info",
+    input.placement || "ticker",
+    input.template_key || null,
+    input.cta_label?.trim() || null,
+    input.cta_href?.trim() || null,
     input.target_audience || "all",
     input.target_plan || null,
     input.start_date || null,
@@ -1359,9 +1433,52 @@ export function saveAnnouncement(
     action: "Announcement Published",
     targetType: "announcement",
     targetId: id,
-    afterState: { title: input.title, target_audience: input.target_audience },
+    afterState: { title: input.title, placement: input.placement || "ticker" },
   });
-  return { id };
+}
+
+export function toggleAnnouncement(actorEmail: string, id: string, isActive: boolean) {
+  const db = getDb();
+  db.prepare("UPDATE saas_announcements SET is_active = ? WHERE id = ?").run(
+    isActive ? 1 : 0,
+    id
+  );
+  recordPlatformAudit(db, {
+    actorEmail,
+    action: isActive ? "Announcement Enabled" : "Announcement Disabled",
+    targetType: "announcement",
+    targetId: id,
+  });
+}
+
+export function listPublicPlansAndAnnouncements() {
+  ensurePlatformCatalogSeeded();
+  const db = getDb();
+  const plans = db
+    .prepare(
+      `SELECT id, slug, name, short_description, badge, monthly_price, quarterly_price,
+              half_yearly_price, annual_price, trial_days, is_recommended,
+              COALESCE(gst_enabled, 0) as gst_enabled, COALESCE(gst_rate, 18) as gst_rate
+       FROM saas_plans
+       WHERE is_active = 1
+       ORDER BY display_order ASC, monthly_price ASC`
+    )
+    .all() as Array<Record<string, unknown>>;
+
+  const announcements = db
+    .prepare(
+      `SELECT id, title, message, type, COALESCE(placement, 'ticker') as placement,
+              template_key, cta_label, cta_href, target_audience
+       FROM saas_announcements
+       WHERE is_active = 1
+       ORDER BY created_at DESC LIMIT 20`
+    )
+    .all() as Array<Record<string, unknown>>;
+
+  return {
+    plans: plans.map((p) => ({ ...p })),
+    announcements: announcements.map((a) => ({ ...a })),
+  };
 }
 
 export function listPlatformAuditLogs(limit = 100) {

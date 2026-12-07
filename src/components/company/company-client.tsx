@@ -1243,12 +1243,18 @@ export function CompanyClient({
               />
             </div>
             <div>
-              <label className={labelCls}>Employee / Login ID (Optional)</label>
+              <label className={labelCls}>Branch Login ID (4 Letters + 4 Digits)</label>
               <input
                 className={inputCls}
+                maxLength={8}
                 value={shopForm.employeeId}
-                onChange={(e) => setShopForm({ ...shopForm, employeeId: e.target.value.toUpperCase() })}
-                placeholder="EMP-101"
+                onChange={(e) =>
+                  setShopForm({
+                    ...shopForm,
+                    employeeId: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""),
+                  })
+                }
+                placeholder="Auto-generated (e.g. SHOP1001)"
               />
             </div>
             <div>

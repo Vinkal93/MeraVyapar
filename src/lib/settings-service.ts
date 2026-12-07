@@ -32,7 +32,7 @@ export function getBusinessProfile(businessId: string) {
               invoice_prefix, next_invoice_seq, purchase_prefix, next_purchase_seq,
               address, phone, email, enabled_payment_methods, round_off_enabled,
               COALESCE(gst_enabled, 1) as gst_enabled,
-              logo_url, business_type, owner_name, alt_phone, city, state,
+              logo_url, signature_url, business_type, owner_name, alt_phone, city, state,
               pincode, country, financial_year, description, website,
               updated_by, updated_at, created_at
        FROM businesses WHERE id = ?`
@@ -80,10 +80,19 @@ export function updateBusinessProfile(
     throw new Error("Logo image is too large (max ~250KB).");
   }
 
+  const signatureUrl =
+    input.signature_url !== undefined
+      ? String(input.signature_url || "").trim() || null
+      : (prev.signature_url as string | null);
+  if (signatureUrl && signatureUrl.length > 350_000) {
+    throw new Error("Signature image is too large (max ~250KB).");
+  }
+
   db.prepare(
     `UPDATE businesses SET
        name = ?,
        logo_url = ?,
+       signature_url = ?,
        business_type = ?,
        owner_name = ?,
        email = ?,
@@ -103,6 +112,7 @@ export function updateBusinessProfile(
   ).run(
     name,
     logoUrl,
+    signatureUrl,
     input.business_type !== undefined ? String(input.business_type) : prev.business_type,
     input.owner_name !== undefined ? String(input.owner_name || "").trim() || null : prev.owner_name,
     email,

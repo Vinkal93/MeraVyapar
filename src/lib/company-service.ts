@@ -198,26 +198,38 @@ export function authenticateCompanyAdmin(input: {
 }
 
 export function authenticateCompanyShop(input: {
-  companyCode: string;
+  companyCode?: string;
   shopOrEmployeeId: string;
   password: string;
 }) {
-  const code = input.companyCode?.trim().toUpperCase();
+  const code = input.companyCode?.trim().toUpperCase() || "";
   const empId = input.shopOrEmployeeId?.trim().toUpperCase();
-  if (!code || !empId || !input.password) {
-    throw new Error("Company Code, Shop/Employee ID, and password are required.");
+  if (!empId || !input.password) {
+    throw new Error("Branch Login ID and password are required.");
   }
 
   const db = getDb();
-  const cred = db
-    .prepare(
-      `SELECT c.*, b.status as branch_status, b.shop_name
-       FROM company_shop_credentials c
-       JOIN company_branches b ON b.id = c.branch_id
-       WHERE UPPER(c.company_code) = ? AND (UPPER(c.employee_id) = ? OR UPPER(c.shop_code) = ?)
-       LIMIT 1`
-    )
-    .get(code, empId, empId) as
+  const cred = (
+    code
+      ? db
+          .prepare(
+            `SELECT c.*, b.status as branch_status, b.shop_name
+             FROM company_shop_credentials c
+             JOIN company_branches b ON b.id = c.branch_id
+             WHERE UPPER(c.company_code) = ? AND (UPPER(c.employee_id) = ? OR UPPER(c.shop_code) = ?)
+             LIMIT 1`
+          )
+          .get(code, empId, empId)
+      : db
+          .prepare(
+            `SELECT c.*, b.status as branch_status, b.shop_name
+             FROM company_shop_credentials c
+             JOIN company_branches b ON b.id = c.branch_id
+             WHERE UPPER(c.employee_id) = ? OR UPPER(c.shop_code) = ?
+             LIMIT 1`
+          )
+          .get(empId, empId)
+  ) as
     | {
         id: string;
         company_business_id: string;
@@ -429,9 +441,35 @@ export function createCompanyBranch(
   const shopCode = (
     input.shopCode?.trim() || `SHP-${crypto.randomInt(100, 999)}`
   ).toUpperCase();
-  const employeeId = (
-    input.employeeId?.trim() || `${shopCode}-MGR`
-  ).toUpperCase();
+
+  let employeeId = input.employeeId?.trim().toUpperCase() || "";
+  if (employeeId) {
+    if (!/^[A-Z]{4}[0-9]{4}$/.test(employeeId)) {
+      throw new Error("Branch Login ID must be 4 English letters followed by 4 digits (e.g. SHOP1001).");
+    }
+    const existingCred = db
+      .prepare("SELECT id FROM company_shop_credentials WHERE UPPER(employee_id) = ? LIMIT 1")
+      .get(employeeId);
+    if (existingCred) {
+      throw new Error(`Branch Login ID "${employeeId}" is already in use.`);
+    }
+  } else {
+    const lettersOnly = input.shopName.replace(/[^A-Za-z]/g, "").toUpperCase();
+    const prefix = (lettersOnly + "SHOP").slice(0, 4);
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const candidate = `${prefix}${crypto.randomInt(1000, 9999)}`;
+      const exists = db
+        .prepare("SELECT id FROM company_shop_credentials WHERE UPPER(employee_id) = ? LIMIT 1")
+        .get(candidate);
+      if (!exists) {
+        employeeId = candidate;
+        break;
+      }
+    }
+    if (!employeeId) {
+      employeeId = `${prefix}${String(Date.now()).slice(-4)}`;
+    }
+  }
   const shopBusinessId = `biz_${crypto.randomUUID()}`;
   const branchId = `brn_${crypto.randomUUID()}`;
   const credId = `cred_${crypto.randomUUID()}`;
@@ -1153,6 +1191,14 @@ export function getCompanyOverview(companyBusinessId: string) {
     .get(companyBusinessId) as
     | { id: string; name: string; company_code: string | null; currency: string }
     | undefined;
+  if (company && !company.company_code) {
+    const assignedCode = `CMP-${crypto.randomInt(1000, 9999)}`;
+    db.prepare("UPDATE businesses SET company_code = ? WHERE id = ?").run(
+      assignedCode,
+      companyBusinessId
+    );
+    company.company_code = assignedCode;
+  }
   const branches = listCompanyBranches(companyBusinessId);
   const centralInv = getCentralInventory(companyBusinessId);
   const transfers = listStockTransfers(companyBusinessId);

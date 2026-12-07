@@ -8,6 +8,7 @@ import { Sparkles } from "lucide-react";
 import type { SessionContext } from "@/lib/auth";
 import type { SubscriptionState } from "@/lib/billing-service";
 import { PlanSelectionModal } from "@/components/billing/plan-selection-modal";
+import { GlobalAnnouncements } from "@/components/global-announcements";
 import { ToastProvider } from "@/components/ui/custom-modal";
 import { AppHeader } from "./app-header";
 import { AppSidebar } from "./app-sidebar";
@@ -43,6 +44,7 @@ export function AppLayout({
         userEmail={session.user.email}
       >
         <div className="min-h-screen flex bg-[#F7F8FA] text-[#172033]">
+        <GlobalAnnouncements scope="app" />
         <AppSidebar
           session={session}
           subscription={subscription}

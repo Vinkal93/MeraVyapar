@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, HelpCircle, MessageSquare } from "lucide-react";
+import { ArrowLeft, HelpCircle } from "lucide-react";
 import { Footer } from "@/components/footer";
 import { Navbar } from "@/components/navbar";
+import { SupportFormClient } from "@/components/support/support-form-client";
 import { SITE_CONFIG } from "@/config/site";
 
 export const metadata: Metadata = {
@@ -38,67 +39,7 @@ export default function SupportPage() {
               enterprise requirements for {SITE_CONFIG.name}.
             </p>
 
-            <form action="/" method="get" className="mt-7 space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="support-name"
-                    className="block text-xs font-semibold text-[#171C31] mb-1.5"
-                  >
-                    Full Name
-                  </label>
-                  <input
-                    id="support-name"
-                    name="name"
-                    type="text"
-                    required
-                    placeholder="Your name"
-                    className="h-11 w-full rounded-xl border border-[#DCE3F0] bg-[#FAFBFD] px-3.5 text-sm text-[#171C31] focus:border-[#3978F6] focus:bg-white focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="support-email"
-                    className="block text-xs font-semibold text-[#171C31] mb-1.5"
-                  >
-                    Email Address
-                  </label>
-                  <input
-                    id="support-email"
-                    name="email"
-                    type="email"
-                    required
-                    placeholder="you@business.in"
-                    className="h-11 w-full rounded-xl border border-[#DCE3F0] bg-[#FAFBFD] px-3.5 text-sm text-[#171C31] focus:border-[#3978F6] focus:bg-white focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="support-message"
-                  className="block text-xs font-semibold text-[#171C31] mb-1.5"
-                >
-                  Message
-                </label>
-                <textarea
-                  id="support-message"
-                  name="message"
-                  rows={4}
-                  required
-                  placeholder="Tell us about your business or question..."
-                  className="w-full rounded-xl border border-[#DCE3F0] bg-[#FAFBFD] p-3.5 text-sm text-[#171C31] focus:border-[#3978F6] focus:bg-white focus:outline-none"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#171C31] px-6 text-sm font-semibold text-white hover:bg-[#252C49]"
-              >
-                <MessageSquare className="h-4 w-4" aria-hidden="true" />
-                <span>Submit Request</span>
-              </button>
-            </form>
+            <SupportFormClient />
           </div>
         </div>
       </main>

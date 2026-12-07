@@ -28,6 +28,7 @@ import {
   saveRateLimitPolicy,
   saveUsageOverride,
   superAdminCreateImpersonationSession,
+  toggleAnnouncement,
   superAdminDeleteUserAccount,
   superAdminEraseBusinessData,
   togglePlatformUserStatus,
@@ -125,6 +126,8 @@ export async function POST(req: NextRequest) {
           grace_days: body.grace_days !== undefined ? Number(body.grace_days) : 3,
           is_recommended: Boolean(body.is_recommended),
           is_active: body.is_active !== false,
+          gst_enabled: Boolean(body.gst_enabled),
+          gst_rate: body.gst_rate !== undefined ? Number(body.gst_rate) : 18,
           entitlements: Array.isArray(body.entitlements)
             ? (body.entitlements as Array<{
                 feature_code: string;
@@ -247,6 +250,10 @@ export async function POST(req: NextRequest) {
           title: String(body.title || ""),
           message: String(body.message || ""),
           type: body.type ? String(body.type) : "info",
+          placement: body.placement ? String(body.placement) : "ticker",
+          template_key: body.template_key ? String(body.template_key) : undefined,
+          cta_label: body.cta_label ? String(body.cta_label) : undefined,
+          cta_href: body.cta_href ? String(body.cta_href) : undefined,
           target_audience: body.target_audience
             ? String(body.target_audience)
             : "all",
@@ -254,6 +261,11 @@ export async function POST(req: NextRequest) {
           start_date: body.start_date ? String(body.start_date) : undefined,
           end_date: body.end_date ? String(body.end_date) : undefined,
         });
+        break;
+      }
+
+      case "toggle_announcement": {
+        toggleAnnouncement(su.email, String(body.id || ""), Boolean(body.isActive));
         break;
       }
 

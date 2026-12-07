@@ -236,12 +236,13 @@ export type BillingCycle = "monthly" | "quarterly" | "half_yearly" | "annual";
 export function resolvePlanPricing(
   planId: string,
   billingCycle: BillingCycle = "monthly"
-): { name: string; priceInr: number; amountPaise: number } {
+): { name: string; priceInr: number; amountPaise: number; basePriceInr: number; gstAmountInr: number; gstEnabled: boolean; gstRate: number } {
   ensurePlatformCatalogSeeded();
   const db = getDb();
   const row = db
     .prepare(
-      `SELECT name, monthly_price, quarterly_price, half_yearly_price, annual_price
+      `SELECT name, monthly_price, quarterly_price, half_yearly_price, annual_price,
+              COALESCE(gst_enabled, 0) as gst_enabled, COALESCE(gst_rate, 18) as gst_rate
        FROM saas_plans WHERE slug = ? AND is_active = 1 LIMIT 1`
     )
     .get(planId) as
@@ -251,11 +252,13 @@ export function resolvePlanPricing(
         quarterly_price: number;
         half_yearly_price: number;
         annual_price: number;
+        gst_enabled: number;
+        gst_rate: number;
       }
     | undefined;
 
   if (row) {
-    const priceInr =
+    const basePriceInr =
       billingCycle === "annual"
         ? Number(row.annual_price || row.monthly_price * 12)
         : billingCycle === "half_yearly"
@@ -263,8 +266,16 @@ export function resolvePlanPricing(
         : billingCycle === "quarterly"
         ? Number(row.quarterly_price || row.monthly_price * 3)
         : Number(row.monthly_price);
+    const gstEnabled = Number(row.gst_enabled || 0) === 1;
+    const gstRate = Math.max(0, Number(row.gst_rate ?? 18));
+    const gstAmountInr = gstEnabled ? Math.round(basePriceInr * (gstRate / 100)) : 0;
+    const priceInr = basePriceInr + gstAmountInr;
     return {
       name: row.name,
+      basePriceInr,
+      gstAmountInr,
+      gstEnabled,
+      gstRate,
       priceInr,
       amountPaise: Math.round(priceInr * 100),
     };
@@ -276,6 +287,10 @@ export function resolvePlanPricing(
   }
   return {
     name: fallback.name,
+    basePriceInr: fallback.priceInr,
+    gstAmountInr: 0,
+    gstEnabled: false,
+    gstRate: 18,
     priceInr: fallback.priceInr,
     amountPaise: fallback.amountPaise,
   };

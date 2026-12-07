@@ -15,6 +15,8 @@ export interface InvoiceCustomizationOptions {
   showBankDetails?: boolean;
   showUpiQr?: boolean;
   showSignature?: boolean;
+  signatureUrl?: string | null;
+  logoUrl?: string | null;
   footerText?: string | null;
   termsText?: string | null;
   bankName?: string | null;
@@ -83,7 +85,9 @@ function renderThermalPdf(data: InvoicePdfPayload, footerText: string) {
   const inv = data.invoice;
   const biz = data.business;
   const widthPt = 226; // 80mm thermal
-  const estHeight = Math.max(360, 220 + data.items.length * 24);
+  const hasQr = Boolean(data.qrDataUrl);
+  const hasSig = data.customization?.showSignature !== false && Boolean(data.customization?.signatureUrl);
+  const estHeight = Math.max(420, 260 + data.items.length * 24 + (hasQr ? 92 : 0) + (hasSig ? 48 : 0));
   const doc = new jsPDF({ unit: "pt", format: [widthPt, estHeight] });
   const m = 12;
   let y = 18;
@@ -94,6 +98,13 @@ function renderThermalPdf(data: InvoicePdfPayload, footerText: string) {
   y += 12;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
+  if (biz?.address) {
+    const addrLines = doc.splitTextToSize(biz.address, widthPt - m * 2) as string[];
+    for (const line of addrLines.slice(0, 2)) {
+      doc.text(line, widthPt / 2, y, { align: "center" });
+      y += 9;
+    }
+  }
   if (biz?.phone) {
     doc.text(`Ph: ${biz.phone}`, widthPt / 2, y, { align: "center" });
     y += 10;
@@ -105,7 +116,9 @@ function renderThermalPdf(data: InvoicePdfPayload, footerText: string) {
   doc.line(m, y, widthPt - m, y);
   y += 11;
 
+  doc.setFont("helvetica", "bold");
   doc.text(`Bill: ${inv.invoice_no}`, m, y);
+  doc.setFont("helvetica", "normal");
   doc.text(inv.invoice_date, widthPt - m, y, { align: "right" });
   y += 10;
   doc.text(`Cust: ${inv.customer_name || "Walk-in"}`, m, y);
@@ -128,6 +141,16 @@ function renderThermalPdf(data: InvoicePdfPayload, footerText: string) {
   doc.line(m, y, widthPt - m, y);
   y += 12;
 
+  if (inv.tax_amount > 0) {
+    doc.setFontSize(7.5);
+    doc.text("Subtotal", m, y);
+    doc.text(money(inv.subtotal), widthPt - m, y, { align: "right" });
+    y += 10;
+    doc.text("GST", m, y);
+    doc.text(money(inv.tax_amount), widthPt - m, y, { align: "right" });
+    y += 10;
+  }
+
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.5);
   doc.text("TOTAL", m, y);
@@ -136,7 +159,36 @@ function renderThermalPdf(data: InvoicePdfPayload, footerText: string) {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
   doc.text(`Paid: ${money(inv.paid_amount)}  Due: ${money(inv.balance_due)}`, m, y);
-  y += 16;
+  y += 14;
+
+  if (hasQr && data.qrDataUrl) {
+    try {
+      const qrSize = 68;
+      doc.addImage(data.qrDataUrl, "PNG", (widthPt - qrSize) / 2, y, qrSize, qrSize);
+      y += qrSize + 9;
+      doc.setFontSize(7);
+      doc.text("Scan QR to Verify Invoice", widthPt / 2, y, { align: "center" });
+      y += 12;
+    } catch {
+      // ignore invalid QR image
+    }
+  }
+
+  if (hasSig && data.customization?.signatureUrl) {
+    try {
+      const sigW = 80;
+      const sigH = 28;
+      doc.addImage(data.customization.signatureUrl, "PNG", (widthPt - sigW) / 2, y, sigW, sigH);
+      y += sigH + 8;
+      doc.setFontSize(7);
+      doc.text("Authorized Signatory", widthPt / 2, y, { align: "center" });
+      y += 12;
+    } catch {
+      // ignore invalid signature image
+    }
+  }
+
+  doc.setFontSize(7);
   doc.text(footerText.slice(0, 40), widthPt / 2, y, { align: "center" });
   doc.save(`Invoice-${inv.invoice_no}.pdf`);
 }
@@ -418,6 +470,13 @@ export function downloadInvoicePdf(data: InvoicePdfPayload) {
   }
 
   if (custom.showSignature !== false) {
+    if (custom.signatureUrl) {
+      try {
+        doc.addImage(custom.signatureUrl, "PNG", pageW - margin - 105, pageH - 108, 96, 34);
+      } catch {
+        // Ignore invalid signature data URL
+      }
+    }
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8.5);
     doc.setTextColor(71, 84, 103);

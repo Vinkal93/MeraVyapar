@@ -325,23 +325,6 @@ export function LoginForm() {
         <span>Continue with Google</span>
       </button>
 
-      <div className="rounded-xl border border-[#EAECF0] bg-[#F7F9FF] p-3 text-center">
-        <p className="text-[11px] text-[#667085]">
-          Demo Store Account:{" "}
-          <span className="font-semibold text-[#172033]">demo@meravyapar.in</span> /{" "}
-          <span className="font-semibold text-[#172033]">Demo@1234</span>
-        </p>
-        <button
-          type="button"
-          disabled={loading}
-          onClick={handleDemoLogin}
-          className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#3478F6] hover:underline cursor-pointer"
-        >
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Use Demo Store Credentials →</span>
-        </button>
-      </div>
-
       <p className="pt-1 text-center text-[11px] text-[#8A94A6]">
         By signing in, you agree to our{" "}
         <Link href={SITE_CONFIG.routes.terms} className="underline hover:text-[#171C31]">

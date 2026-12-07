@@ -107,7 +107,6 @@ export function PortalAuthSelector() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "company_shop_login",
-          companyCode: shopCompanyCode,
           shopOrEmployeeId: shopEmployeeId,
           password: shopPassword,
           rememberMe: shopRemember,
@@ -233,34 +232,20 @@ export function PortalAuthSelector() {
         <form onSubmit={handleCompanyShopSubmit} className="space-y-4">
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
-              Company Code / Business ID
-            </label>
-            <div className="relative">
-              <Building2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                required
-                value={shopCompanyCode}
-                onChange={(e) => setShopCompanyCode(e.target.value.toUpperCase())}
-                placeholder="e.g. CMP-1001"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
-              Shop ID / Employee ID
+              Branch Login ID (4 Letters + 4 Digits)
             </label>
             <div className="relative">
               <UserCheck className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 required
+                maxLength={8}
+                pattern="[A-Za-z]{4}[0-9]{4}"
+                title="Enter 4 English letters followed by 4 digits (e.g. SHOP1001)"
                 value={shopEmployeeId}
-                onChange={(e) => setShopEmployeeId(e.target.value.toUpperCase())}
-                placeholder="e.g. SHP-01 or EMP-101"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                onChange={(e) => setShopEmployeeId(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+                placeholder="e.g. SHOP1001"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-3 text-sm font-mono tracking-wider text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               />
             </div>
           </div>

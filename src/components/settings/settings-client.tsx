@@ -148,6 +148,22 @@ export function SettingsClient({
     reader.readAsDataURL(file);
   }
 
+  function handleSignatureUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 200_000) {
+      showToast("Signature image must be under 200 KB.", "error");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setProfile({ ...profile, signature_url: reader.result });
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
   return (
     <PageContainer>
       <div className="space-y-6">
@@ -180,7 +196,23 @@ export function SettingsClient({
           <aside className="hidden space-y-1 rounded-2xl border border-[#EAECF0] bg-white p-2.5 lg:block lg:self-start">
             {CATEGORIES.map((c) => {
               const active = section === c.key;
-              return (
+              function handleSignatureUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 200_000) {
+      showToast("Signature image must be under 200 KB.", "error");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setProfile({ ...profile, signature_url: reader.result });
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  return (
                 <button
                   key={c.key}
                   type="button"
@@ -221,29 +253,66 @@ export function SettingsClient({
                   ) : null}
                 </div>
 
-                <div className="flex items-center gap-4">
-                  <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl border border-[#EAECF0] bg-[#F7F8FA]">
-                    {profile.logo_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={String(profile.logo_url)}
-                        alt="Business logo"
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <Building2 className="h-6 w-6 text-[#98A2B3]" />
-                    )}
+                <div className="flex flex-wrap items-center gap-6">
+                  <div className="flex items-center gap-4">
+                    <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl border border-[#EAECF0] bg-[#F7F8FA]">
+                      {profile.logo_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={String(profile.logo_url)}
+                          alt="Business logo"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <Building2 className="h-6 w-6 text-[#98A2B3]" />
+                      )}
+                    </div>
+                    <div>
+                      <label className="inline-block cursor-pointer rounded-xl border border-[#EAECF0] bg-[#F7F8FA] px-3 py-1.5 text-[12px] font-semibold text-[#344054] hover:bg-[#EAECF0]">
+                        Upload Logo (PNG/JPG, max 200KB)
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          onChange={handleLogoUpload}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
                   </div>
-                  <div>
-                    <label className="inline-block cursor-pointer rounded-xl border border-[#EAECF0] bg-[#F7F8FA] px-3 py-1.5 text-[12px] font-semibold text-[#344054] hover:bg-[#EAECF0]">
-                      Upload Logo (PNG/JPG, max 200KB)
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        onChange={handleLogoUpload}
-                        className="hidden"
-                      />
-                    </label>
+
+                  <div className="flex items-center gap-4">
+                    <div className="flex h-16 w-32 items-center justify-center overflow-hidden rounded-2xl border border-[#EAECF0] bg-white px-2">
+                      {profile.signature_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={String(profile.signature_url)}
+                          alt="Authorized Signature"
+                          className="max-h-14 max-w-full object-contain"
+                        />
+                      ) : (
+                        <span className="text-[11px] text-[#98A2B3]">No signature</span>
+                      )}
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label className="inline-block cursor-pointer rounded-xl border border-[#EAECF0] bg-[#F7F8FA] px-3 py-1.5 text-[12px] font-semibold text-[#344054] hover:bg-[#EAECF0]">
+                        Upload Signature (PNG/JPG)
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          onChange={handleSignatureUpload}
+                          className="hidden"
+                        />
+                      </label>
+                      {Boolean(profile.signature_url) && (
+                        <button
+                          type="button"
+                          onClick={() => setProfile({ ...profile, signature_url: null })}
+                          className="text-left text-[11px] font-medium text-[#EF4444] hover:underline cursor-pointer"
+                        >
+                          Remove signature
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
 

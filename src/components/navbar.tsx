@@ -6,6 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Menu, Moon, Sun, X } from "lucide-react";
 import { SITE_CONFIG } from "@/config/site";
 import { BrandLogo } from "./brand-logo";
+import { GlobalAnnouncements } from "./global-announcements";
 
 export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
@@ -50,7 +51,9 @@ export function Navbar() {
   }, [mobileOpen]);
 
   return (
-    <header
+    <>
+      <GlobalAnnouncements scope="public" />
+      <header
       className={`sticky top-0 z-50 w-full transition-colors duration-200 ${
         scrolled
           ? "bg-white/92 backdrop-blur-md border-b border-[#E8ECF4] shadow-[0_2px_16px_rgba(23,28,49,0.04)]"
@@ -183,5 +186,6 @@ export function Navbar() {
         )}
       </AnimatePresence>
     </header>
+    </>
   );
 }

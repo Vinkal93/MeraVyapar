@@ -1162,6 +1162,20 @@ function initSchema(db: DatabaseSync) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS public_support_queries (
+      id TEXT PRIMARY KEY,
+      query_no TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      phone TEXT,
+      subject TEXT NOT NULL DEFAULT 'Website Support Inquiry',
+      message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      admin_note TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS saas_announcements (
       id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
@@ -1466,6 +1480,7 @@ function initSchema(db: DatabaseSync) {
     { name: "gst_enabled", def: "INTEGER NOT NULL DEFAULT 1" },
     { name: "favorite_payment_methods", def: "TEXT" },
     { name: "logo_url", def: "TEXT" },
+    { name: "signature_url", def: "TEXT" },
     { name: "business_type", def: "TEXT NOT NULL DEFAULT 'retail'" },
     { name: "owner_name", def: "TEXT" },
     { name: "alt_phone", def: "TEXT" },
@@ -1497,6 +1512,18 @@ function initSchema(db: DatabaseSync) {
     { name: "trade_mode", def: "TEXT NOT NULL DEFAULT 'retail'" },
     { name: "setup_completed", def: "INTEGER NOT NULL DEFAULT 0" },
     { name: "applied_templates_json", def: "TEXT NOT NULL DEFAULT '[]'" },
+  ]);
+
+  ensureColumns(db, "saas_plans", [
+    { name: "gst_enabled", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "gst_rate", def: "REAL NOT NULL DEFAULT 18" },
+  ]);
+
+  ensureColumns(db, "saas_announcements", [
+    { name: "placement", def: "TEXT NOT NULL DEFAULT 'ticker'" },
+    { name: "template_key", def: "TEXT" },
+    { name: "cta_label", def: "TEXT" },
+    { name: "cta_href", def: "TEXT" },
   ]);
 
   ensureColumns(db, "stock_groups", [
@@ -1581,6 +1608,18 @@ function initSchema(db: DatabaseSync) {
     { name: "trade_mode", def: "TEXT NOT NULL DEFAULT 'retail'" },
     { name: "setup_completed", def: "INTEGER NOT NULL DEFAULT 0" },
     { name: "applied_templates_json", def: "TEXT NOT NULL DEFAULT '[]'" },
+  ]);
+
+  ensureColumns(db, "saas_plans", [
+    { name: "gst_enabled", def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: "gst_rate", def: "REAL NOT NULL DEFAULT 18" },
+  ]);
+
+  ensureColumns(db, "saas_announcements", [
+    { name: "placement", def: "TEXT NOT NULL DEFAULT 'ticker'" },
+    { name: "template_key", def: "TEXT" },
+    { name: "cta_label", def: "TEXT" },
+    { name: "cta_href", def: "TEXT" },
   ]);
 
   ensureColumns(db, "stock_groups", [
