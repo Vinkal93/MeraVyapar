@@ -2060,7 +2060,9 @@ function wrapDbForFirestoreSync(db: DatabaseSync): DatabaseSync {
     const origRun = stmt.run.bind(stmt);
     stmt.run = ((...args: unknown[]) => {
       const res = origRun(...(args as Parameters<typeof origRun>));
-      markTableDirty(mutatedTable, db);
+      if (Number((res as { changes?: number } | undefined)?.changes ?? 0) > 0) {
+        markTableDirty(mutatedTable, db);
+      }
       return res;
     }) as typeof stmt.run;
     return stmt;
@@ -2095,6 +2097,13 @@ export async function withFirestoreFlush<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } finally {
-    await syncDbToFirestore();
+    try {
+      await syncDbToFirestore();
+    } catch (err) {
+      console.warn(
+        "[FirestoreSync] flush skipped:",
+        err instanceof Error ? err.message : err
+      );
+    }
   }
 }

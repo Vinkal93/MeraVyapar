@@ -102,6 +102,21 @@ declare global {
   var __mvFlushTimer: ReturnType<typeof setTimeout> | undefined;
   var __mvFlushPromise: Promise<number> | undefined;
   var __mvHydrating: boolean | undefined;
+  var __mvFirestoreCooldownUntil: number | undefined;
+}
+
+function isFirestoreInCooldown(): boolean {
+  return Date.now() < (globalThis.__mvFirestoreCooldownUntil ?? 0);
+}
+
+function triggerFirestoreCooldown(err: unknown) {
+  const msg = err instanceof Error ? err.message : String(err);
+  const isQuota =
+    msg.includes("RESOURCE_EXHAUSTED") ||
+    msg.includes("Quota exceeded") ||
+    (typeof err === "object" && err !== null && (err as { code?: unknown }).code === 8);
+  globalThis.__mvFirestoreCooldownUntil = Date.now() + (isQuota ? 5 * 60 * 1000 : 30 * 1000);
+  console.warn("[FirestoreSync] Entering cooldown due to Firestore error:", msg);
 }
 
 function getDirtyTables(): Set<string> {
@@ -191,7 +206,7 @@ export function shouldAutoSyncFirestore(): boolean {
 }
 
 export async function flushFirestoreSync(db: DatabaseSync): Promise<number> {
-  if (!shouldAutoSyncFirestore()) return 0;
+  if (!shouldAutoSyncFirestore() || isFirestoreInCooldown()) return 0;
   if (globalThis.__mvFlushTimer) {
     clearTimeout(globalThis.__mvFlushTimer);
     globalThis.__mvFlushTimer = undefined;
@@ -258,8 +273,8 @@ export async function flushFirestoreSync(db: DatabaseSync): Promise<number> {
       for (const table of tablesToSync) {
         dirty.add(table);
       }
-      console.error("[FirestoreSync] flushFirestoreSync failed:", err);
-      throw err;
+      triggerFirestoreCooldown(err);
+      return 0;
     }
   };
 
@@ -278,7 +293,7 @@ export async function hydrateSingleSessionFromFirestore(
   db: DatabaseSync,
   sessionId: string
 ): Promise<boolean> {
-  if (!shouldAutoSyncFirestore()) return false;
+  if (!shouldAutoSyncFirestore() || isFirestoreInCooldown()) return false;
   try {
     const fsDb = getFirestoreDb();
     const sesSnap = await fsDb.collection("sessions").doc(encodeDocId(sessionId)).get();
@@ -350,7 +365,7 @@ export async function hydrateSingleSessionFromFirestore(
 }
 
 export async function ensureFirestoreHydrated(db: DatabaseSync): Promise<void> {
-  if (!shouldAutoSyncFirestore()) return;
+  if (!shouldAutoSyncFirestore() || isFirestoreInCooldown()) return;
   if (globalThis.__mvFirestoreHydrated) return;
   if (globalThis.__mvHydrationPromise) return globalThis.__mvHydrationPromise;
 
@@ -444,6 +459,8 @@ export async function ensureFirestoreHydrated(db: DatabaseSync): Promise<void> {
 
       getDirtyTables().clear();
       globalThis.__mvFirestoreHydrated = true;
+    } catch (err) {
+      triggerFirestoreCooldown(err);
     } finally {
       globalThis.__mvHydrationPromise = undefined;
     }

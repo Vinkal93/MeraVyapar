@@ -196,7 +196,11 @@ export async function setSessionCookie(sessionId: string, rememberMe = true) {
     cookieValue,
     buildSessionCookieOptions(isHttps, maxAge, origin)
   );
-  await syncDbToFirestore();
+  try {
+    await syncDbToFirestore();
+  } catch (err) {
+    console.warn("[auth] setSessionCookie Firestore sync skipped:", err);
+  }
 }
 
 export async function clearSessionCookie() {
@@ -206,7 +210,11 @@ export async function clearSessionCookie() {
   if (sessionId) {
     const db = getDb();
     db.prepare("DELETE FROM sessions WHERE id = ?").run(sessionId);
-    await syncDbToFirestore();
+    try {
+      await syncDbToFirestore();
+    } catch (err) {
+      console.warn("[auth] clearSessionCookie Firestore sync skipped:", err);
+    }
   }
   cookieStore.delete(SESSION_COOKIE_NAME);
 }
