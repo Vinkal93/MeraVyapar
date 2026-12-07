@@ -1,8 +1,10 @@
 import crypto from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { initializeBusinessAccounting } from "./accounting-engine";
-import { hashPassword } from "./auth";
+import { createSession, hashPassword } from "./auth";
 import { getDb } from "./db";
+import { getSeoDashboardData } from "./seo-engine";
+import { eraseBusinessDataAndResetOnboarding } from "./settings-service";
 import { getRazorpayConfigForAdmin } from "./su-service";
 
 export function recordPlatformAudit(
@@ -1437,10 +1439,6 @@ export function savePlatformSettingsMap(actorEmail: string, settings: Record<str
 }
 
 export function buildFullSuControlSnapshot(adminEmail: string) {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { getRazorpayConfigForAdmin } = require("./su-service") as typeof import("./su-service");
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { getSeoDashboardData } = require("./seo-engine") as typeof import("./seo-engine");
   const overview = getPlatformOverview();
   const businesses = listPlatformBusinesses();
   const plansData = listPlansAndFeatures();
@@ -1483,8 +1481,6 @@ export function superAdminEraseBusinessData(
   businessId: string,
   reason: string
 ) {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { eraseBusinessDataAndResetOnboarding } = require("./settings-service") as typeof import("./settings-service");
   const res = eraseBusinessDataAndResetOnboarding(businessId, "super_admin", actorEmail, "super_admin");
   const db = getDb();
   recordPlatformAudit(db, {
@@ -1573,8 +1569,6 @@ export function superAdminCreateImpersonationSession(
     | { name: string }
     | undefined;
 
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { createSession } = require("./auth") as typeof import("./auth");
   const sessionId = createSession(userId, businessId);
 
   recordPlatformAudit(db, {
