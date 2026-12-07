@@ -233,6 +233,19 @@ export function computeLiveAccountsDashboard(sync: LiveSyncPayload) {
       0
     )
   );
+  const expectedSalesValue = round2(
+    sync.products.reduce(
+      (sum, p) => sum + Math.max(0, Number(p.stock_qty || 0)) * Math.max(0, Number(p.sale_price || 0)),
+      0
+    )
+  );
+  const expectedStockProfit = round2(expectedSalesValue - totalStockValue);
+  const lowStockCount = sync.products.filter((p) => {
+    const q = Number(p.stock_qty || 0);
+    const t = Number((p as { low_stock_threshold?: number }).low_stock_threshold ?? 10);
+    return q > 0 && q <= t;
+  }).length;
+  const outOfStockCount = sync.products.filter((p) => Number(p.stock_qty || 0) <= 0).length;
 
   const salesIncome = sync.sales.reduce((sum, s) => sum + Number(s.total_amount || 0), 0);
   const otherIncome = sync.transactions
@@ -328,6 +341,19 @@ export function computeLiveDashboardSummary(
       0
     )
   );
+  const expectedSalesValue = round2(
+    sync.products.reduce(
+      (sum, p) => sum + Math.max(0, Number(p.stock_qty || 0)) * Math.max(0, Number(p.sale_price || 0)),
+      0
+    )
+  );
+  const expectedStockProfit = round2(expectedSalesValue - totalStockValue);
+  const lowStockCount = sync.products.filter((p) => {
+    const q = Number(p.stock_qty || 0);
+    const t = Number((p as { low_stock_threshold?: number }).low_stock_threshold ?? 10);
+    return q > 0 && q <= t;
+  }).length;
+  const outOfStockCount = sync.products.filter((p) => Number(p.stock_qty || 0) <= 0).length;
 
   const liveAcc = computeLiveAccountsDashboard(sync);
   const grossProfit = round2(exTaxSales - totalPurchase);
@@ -368,6 +394,11 @@ export function computeLiveDashboardSummary(
     totalStockItems,
     totalStockUnits,
     totalStockValue,
+    totalStockInvestment: totalStockValue,
+    expectedSalesValue,
+    expectedStockProfit,
+    lowStockCount,
+    outOfStockCount,
     salesSparkline: salesIn.slice(0, 7).reverse().map((s) => Number(s.total_amount || 0)),
     purchaseSparkline: purchasesIn.slice(0, 7).reverse().map((p) => Number(p.total_amount || 0)),
     profitSparkline: [],

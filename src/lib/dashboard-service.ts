@@ -168,6 +168,11 @@ export interface DashboardSummaryResult {
   totalStockItems: number;
   totalStockUnits: number;
   totalStockValue: number;
+  totalStockInvestment: number;
+  expectedSalesValue: number;
+  expectedStockProfit: number;
+  lowStockCount: number;
+  outOfStockCount: number;
   salesSparkline: number[];
   purchaseSparkline: number[];
   profitSparkline: number[];
@@ -266,11 +271,21 @@ export function getDashboardSummary(
       `SELECT
          COUNT(*) as sku_count,
          COALESCE(SUM(stock_qty), 0) as total_units,
-         COALESCE(SUM(stock_qty * cost_price), 0) as total_value
+         COALESCE(SUM(CASE WHEN stock_qty > 0 THEN stock_qty * COALESCE(cost_price, 0) ELSE 0 END), 0) as total_value,
+         COALESCE(SUM(CASE WHEN stock_qty > 0 THEN stock_qty * COALESCE(sale_price, 0) ELSE 0 END), 0) as expected_sales_value,
+         SUM(CASE WHEN stock_qty > 0 AND stock_qty <= COALESCE(low_stock_threshold, 10) THEN 1 ELSE 0 END) as low_stock_count,
+         SUM(CASE WHEN stock_qty <= 0 THEN 1 ELSE 0 END) as out_of_stock_count
        FROM products
        WHERE business_id = ? AND is_active = 1`
     )
-    .get(businessId) as { sku_count: number; total_units: number; total_value: number };
+    .get(businessId) as {
+    sku_count: number;
+    total_units: number;
+    total_value: number;
+    expected_sales_value: number;
+    low_stock_count: number | null;
+    out_of_stock_count: number | null;
+  };
 
   const dailySales = db
     .prepare(
@@ -452,6 +467,13 @@ export function getDashboardSummary(
     totalStockItems: stockRow.sku_count,
     totalStockUnits: stockRow.total_units,
     totalStockValue: Math.round(stockRow.total_value),
+    totalStockInvestment: inventoryValuationValue,
+    expectedSalesValue: fromPaise(toPaise(stockRow.expected_sales_value)),
+    expectedStockProfit: fromPaise(
+      toPaise(stockRow.expected_sales_value) - toPaise(stockRow.total_value)
+    ),
+    lowStockCount: stockRow.low_stock_count ?? 0,
+    outOfStockCount: stockRow.out_of_stock_count ?? 0,
     salesSparkline,
     purchaseSparkline,
     profitSparkline: dailyProfitSparkline,
@@ -820,6 +842,8 @@ export function globalSearch(
 export type DashboardKpiKey =
   | "totalSales"
   | "totalPurchase"
+  | "totalCogs"
+  | "operatingExpenses"
   | "grossProfit"
   | "netProfit"
   | "totalAssets"
@@ -827,6 +851,8 @@ export type DashboardKpiKey =
   | "accountsReceivable"
   | "accountsPayable"
   | "inventoryValuation"
+  | "expectedSalesValue"
+  | "expectedStockProfit"
   | "cashInHand"
   | "bankBalance"
   | "outstandingDues"
@@ -837,6 +863,7 @@ export interface KpiDrilldownResult {
   kpiKey: DashboardKpiKey;
   title: string;
   formula: string;
+  explanation?: string;
   value: number;
   bounds: DateBounds;
   breakdown: Array<{ label: string; amount: number; sign?: "+" | "-" | "=" }>;
@@ -848,6 +875,7 @@ export interface KpiDrilldownResult {
     date: string;
     amount: number;
     status: string;
+    meta?: string;
   }>;
 }
 
@@ -966,11 +994,45 @@ export function getKpiDrilldown(
         ],
         sourceTransactions: recentSales(),
       };
+    case "totalCogs":
+      return {
+        kpiKey,
+        title: "Cost of Goods Sold (COGS)",
+        formula: "Sum of (Sold Quantity × Weighted Average Purchase Cost)",
+        explanation:
+          "This is the actual purchase cost of only the items you sold in this period. Unsold stock remains in your inventory asset.",
+        value: summary.totalCogs,
+        bounds,
+        breakdown: [
+          { label: "Net Ex-Tax Sales Revenue", amount: summary.exTaxSales, sign: "+" },
+          { label: "Cost of Goods Sold (COGS)", amount: summary.totalCogs, sign: "-" },
+          { label: "Gross Profit", amount: summary.grossProfit, sign: "=" },
+        ],
+        sourceTransactions: recentSales(),
+      };
+    case "operatingExpenses":
+      return {
+        kpiKey,
+        title: "Operating Expenses",
+        formula: "Rent + Salary + Electricity + Marketing + Other Shop Expenses",
+        explanation:
+          "Day-to-day shop running expenses (excluding stock purchases). These reduce your Gross Profit to give Net Profit.",
+        value: summary.totalExpenses,
+        bounds,
+        breakdown: [
+          { label: "Gross Profit", amount: summary.grossProfit, sign: "+" },
+          { label: "Operating Expenses", amount: summary.totalExpenses, sign: "-" },
+          { label: "Net Profit", amount: summary.netProfit, sign: "=" },
+        ],
+        sourceTransactions: [],
+      };
     case "netProfit":
       return {
         kpiKey,
         title: "Net Profit",
-        formula: "Gross Profit + Operating Income - Operating Expenses",
+        formula: "Sales Revenue (−) COGS = Gross Profit (−) Operating Expenses = Net Profit",
+        explanation:
+          "Your real take-home business profit after subtracting both the purchase cost of sold goods and all shop expenses.",
         value: summary.netProfit,
         bounds,
         breakdown: [
@@ -1062,29 +1124,39 @@ export function getKpiDrilldown(
     case "overduePayables": {
       const rows = db
         .prepare(
-          `SELECT id, bill_no as ref, supplier_name as party, bill_date as dt,
-                  COALESCE(balance_due, total_amount - COALESCE(paid_amount, 0)) as amt, status
-           FROM purchase_invoices
-           WHERE business_id = ? AND status != 'cancelled'
-             AND COALESCE(balance_due, total_amount - COALESCE(paid_amount, 0)) > 0
-             ${kpiKey === "overduePayables" ? "AND due_date IS NOT NULL AND due_date != '' AND due_date < ?" : ""}
-           ORDER BY bill_date DESC LIMIT 25`
+          `SELECT p.id, p.bill_no as ref, p.supplier_name as party, p.bill_date as dt,
+                  p.total_amount as orig_amt, COALESCE(p.paid_amount, 0) as paid_amt,
+                  COALESCE(p.balance_due, p.total_amount - COALESCE(p.paid_amount, 0)) as amt,
+                  p.status,
+                  (SELECT GROUP_CONCAT(substr(pp.created_at, 1, 10), ', ')
+                   FROM purchase_payments pp
+                   WHERE pp.purchase_id = p.id AND pp.business_id = p.business_id) as payment_dates
+           FROM purchase_invoices p
+           WHERE p.business_id = ? AND p.status != 'cancelled'
+             AND COALESCE(p.balance_due, p.total_amount - COALESCE(p.paid_amount, 0)) > 0
+             ${kpiKey === "overduePayables" ? "AND p.due_date IS NOT NULL AND p.due_date != '' AND p.due_date < ?" : ""}
+           ORDER BY p.bill_date DESC LIMIT 25`
         )
         .all(...(kpiKey === "overduePayables" ? [businessId, todayIso] : [businessId])) as Array<{
         id: string;
         ref: string;
         party: string;
         dt: string;
+        orig_amt: number;
+        paid_amt: number;
         amt: number;
         status: string;
+        payment_dates: string | null;
       }>;
       return {
         kpiKey,
-        title: kpiKey === "overduePayables" ? "Overdue Payables" : "Accounts Payable",
+        title: kpiKey === "overduePayables" ? "Overdue Payables" : "Supplier Payables",
         formula:
           kpiKey === "overduePayables"
             ? "Unpaid Supplier Bill Balances Past Due Date"
-            : "Sum of Positive Supplier Payable Balances",
+            : "Total Purchase Bills (−) Payments Made to Suppliers",
+        explanation:
+          "Money you still owe to suppliers for stock purchased on credit. Click any bill below to inspect full payment history.",
         value: kpiKey === "overduePayables" ? summary.overduePayables : summary.accountsPayable,
         bounds,
         breakdown: [
@@ -1102,7 +1174,47 @@ export function getKpiDrilldown(
           date: r.dt,
           amount: r.amt,
           status: r.status,
+          meta: `Bill: ₹${r.orig_amt.toLocaleString("en-IN")} • Paid: ₹${r.paid_amt.toLocaleString("en-IN")} • Remaining: ₹${r.amt.toLocaleString("en-IN")}${r.payment_dates ? ` • Paid on: ${r.payment_dates}` : ""}`,
         })),
+      };
+    }
+    case "expectedSalesValue":
+    case "expectedStockProfit": {
+      const topProducts = db
+        .prepare(
+          `SELECT name, stock_qty, cost_price, sale_price,
+                  (stock_qty * COALESCE(sale_price, 0)) as exp_sales,
+                  (stock_qty * (COALESCE(sale_price, 0) - COALESCE(cost_price, 0))) as exp_profit
+           FROM products
+           WHERE business_id = ? AND is_active = 1 AND stock_qty > 0
+           ORDER BY exp_profit DESC LIMIT 15`
+        )
+        .all(businessId) as Array<{
+        name: string;
+        stock_qty: number;
+        cost_price: number;
+        sale_price: number;
+        exp_sales: number;
+        exp_profit: number;
+      }>;
+      const isProfit = kpiKey === "expectedStockProfit";
+      return {
+        kpiKey,
+        title: isProfit ? "Expected Stock Profit" : "Expected Sales Value",
+        formula: isProfit
+          ? "Expected Sales Value (−) Current Stock Cost Value"
+          : "Sum of (Available Stock Qty × Selling Price)",
+        explanation: isProfit
+          ? "Estimated gross profit you will earn when all remaining unsold stock is sold at current selling prices."
+          : "Total money you will collect if all remaining unsold stock is sold at current selling prices.",
+        value: isProfit ? summary.expectedStockProfit : summary.expectedSalesValue,
+        bounds,
+        breakdown: topProducts.map((p) => ({
+          label: `${p.name} (${p.stock_qty} × ₹${isProfit ? Math.round((p.sale_price - p.cost_price) * 100) / 100 : p.sale_price})`,
+          amount: fromPaise(toPaise(isProfit ? p.exp_profit : p.exp_sales)),
+          sign: "+",
+        })),
+        sourceTransactions: [],
       };
     }
     case "inventoryValuation": {

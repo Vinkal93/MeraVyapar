@@ -21,7 +21,7 @@ async function InventoryContent() {
   const bizId = session.activeBusiness.id;
   const includeCost = assertPermission(session, "inventory:view_cost");
 
-  const summary = getInventorySummary(bizId);
+  const summary = getInventorySummary(bizId, includeCost);
   const productPage = getProducts(bizId, { page: 1, pageSize: 10 });
   if (!includeCost) {
     productPage.items = productPage.items.map((p) => ({ ...p, cost_price: 0 }));

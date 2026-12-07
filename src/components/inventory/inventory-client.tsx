@@ -133,6 +133,7 @@ export function InventoryClient({
   const canExport =
     hasPermission(role, "inventory:export") ||
     hasPermission(role, "inventory:manage");
+  const canViewCost = hasPermission(role, "inventory:view_cost");
 
   const { syncData, mutateSyncData } = useLiveSync();
   const searchParams = useSearchParams();
@@ -506,8 +507,108 @@ export function InventoryClient({
         <InventoryMastersPanel mode={masterTab} />
       ) : (
         <>
-      {/* 4 Summary Cards */}
+      {/* 8 Inventory Financial & Stock Summary Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          title="Total Stock Investment"
+          value={
+            canViewCost
+              ? formatMoney(data.summary.totalStockInvestment, currency)
+              : "Restricted"
+          }
+          subtext="Money invested in unsold stock"
+          tone="blue"
+          icon={<BarChart3 className="h-5 w-5" aria-hidden="true" />}
+          details={{
+            source: "Sum of (Available Qty × Weighted Average Purchase Cost)",
+            formula: "Total Stock Investment = Σ (Stock Qty × Avg Purchase Cost)",
+            rows: [
+              {
+                label: "Current Stock at Cost",
+                value: formatMoney(data.summary.currentStockCostValue, currency),
+              },
+              {
+                label: "Total Available Qty",
+                value: `${data.summary.totalAvailableQty.toLocaleString("en-IN")} units`,
+              },
+            ],
+          }}
+        />
+        <StatCard
+          title="Current Stock Value at Cost"
+          value={
+            canViewCost
+              ? formatMoney(data.summary.currentStockCostValue, currency)
+              : "Restricted"
+          }
+          subtext="Weighted avg cost valuation"
+          tone="purple"
+          icon={<Package className="h-5 w-5" aria-hidden="true" />}
+          details={{
+            source: "Live perpetual inventory valuation across all active SKUs",
+            formula: "Available Qty × Weighted Average Cost",
+            rows: [
+              {
+                label: "Active SKUs",
+                value: String(data.summary.totalProducts),
+              },
+              {
+                label: "In Stock SKUs",
+                value: String(data.summary.inStockItems),
+              },
+            ],
+          }}
+        />
+        <StatCard
+          title="Expected Sales Value"
+          value={formatMoney(data.summary.expectedSalesValue, currency)}
+          subtext="If all current stock sells"
+          tone="purple"
+          icon={<Trophy className="h-5 w-5" aria-hidden="true" />}
+          details={{
+            source: "Estimated revenue from selling all remaining unsold stock",
+            formula: "Expected Sales Value = Σ (Available Qty × Selling Price)",
+            rows: [
+              {
+                label: "Current Stock Cost",
+                value: canViewCost
+                  ? formatMoney(data.summary.currentStockCostValue, currency)
+                  : "Restricted",
+              },
+              {
+                label: "Expected Gross Profit",
+                value: canViewCost
+                  ? formatMoney(data.summary.expectedGrossProfit, currency)
+                  : "Restricted",
+              },
+            ],
+          }}
+        />
+        <StatCard
+          title="Expected Gross Profit"
+          value={
+            canViewCost
+              ? formatMoney(data.summary.expectedGrossProfit, currency)
+              : "Restricted"
+          }
+          subtext="Projected margin on unsold stock"
+          tone="green"
+          icon={<PackageCheck className="h-5 w-5" aria-hidden="true" />}
+          details={{
+            source: "Expected profit once all current stock is sold at selling price",
+            formula: "Expected Sales Value − Current Stock Value at Cost",
+            rows: [
+              {
+                label: "Expected Sales Value",
+                value: formatMoney(data.summary.expectedSalesValue, currency),
+              },
+              {
+                label: "Less: Stock Cost",
+                value: formatMoney(data.summary.currentStockCostValue, currency),
+              },
+            ],
+          }}
+        />
         <StatCard
           title="Total Products"
           value={String(data.summary.totalProducts)}
@@ -515,7 +616,7 @@ export function InventoryClient({
           tone="blue"
           icon={<Package className="h-5 w-5" aria-hidden="true" />}
           details={{
-            source: "Active SKUs in products table for this business",
+            source: "Active SKUs in products catalog",
             formula: "In Stock + Low Stock + Out of Stock",
             rows: [
               { label: "In Stock Items", value: String(data.summary.inStockItems) },
@@ -525,14 +626,17 @@ export function InventoryClient({
           }}
         />
         <StatCard
-          title="In Stock Items"
-          value={String(data.summary.inStockItems)}
-          subtext="Above threshold"
+          title="Total Available Quantity"
+          value={data.summary.totalAvailableQty.toLocaleString("en-IN")}
+          subtext="Total units on hand"
           tone="green"
           icon={<PackageCheck className="h-5 w-5" aria-hidden="true" />}
           details={{
-            source: "Products where stock_qty > low_stock_threshold",
-            rows: [{ label: "Total Active SKUs", value: String(data.summary.totalProducts) }],
+            source: "Sum of available stock quantities across all active products",
+            rows: [
+              { label: "In Stock SKUs", value: String(data.summary.inStockItems) },
+              { label: "Low Stock SKUs", value: String(data.summary.lowStockItems) },
+            ],
           }}
         />
         <StatCard
@@ -547,7 +651,7 @@ export function InventoryClient({
           }}
         />
         <StatCard
-          title="Out of Stock"
+          title="Out of Stock Items"
           value={String(data.summary.outOfStockItems)}
           subtext="Zero available"
           tone="purple"
@@ -775,8 +879,12 @@ export function InventoryClient({
                       <th className="py-3 pr-4">Product</th>
                       <th className="py-3 pr-4">SKU / Barcode</th>
                       <th className="py-3 pr-4">Category</th>
-                      <th className="py-3 pr-4">Stock</th>
+                      <th className="py-3 pr-4">Available Qty</th>
+                      {canViewCost && <th className="py-3 pr-4">Avg Cost</th>}
                       <th className="py-3 pr-4">Selling Price</th>
+                      {canViewCost && <th className="py-3 pr-4">Total Investment</th>}
+                      <th className="py-3 pr-4">Expected Sales</th>
+                      {canViewCost && <th className="py-3 pr-4">Expected Profit</th>}
                       <th className="py-3 pr-4">Status</th>
                       <th className="py-3 text-right">Actions</th>
                     </tr>
@@ -849,9 +957,38 @@ export function InventoryClient({
                               {p.unit}
                             </span>
                           </td>
+                          {canViewCost && (
+                            <td className="py-3 pr-4 text-[#475467]">
+                              {formatMoney(Math.round(p.cost_price * 100) / 100, currency)}
+                            </td>
+                          )}
                           <td className="py-3 pr-4 font-bold text-[#172033]">
                             {formatMoney(p.sale_price, currency)}
                           </td>
+                          {canViewCost && (
+                            <td className="py-3 pr-4 font-medium text-[#172033]">
+                              {formatMoney(
+                                Math.round(Math.max(0, p.stock_qty) * p.cost_price * 100) / 100,
+                                currency
+                              )}
+                            </td>
+                          )}
+                          <td className="py-3 pr-4 font-medium text-[#172033]">
+                            {formatMoney(
+                              Math.round(Math.max(0, p.stock_qty) * p.sale_price * 100) / 100,
+                              currency
+                            )}
+                          </td>
+                          {canViewCost && (
+                            <td className="py-3 pr-4 font-semibold text-[#10B981]">
+                              {formatMoney(
+                                Math.round(
+                                  Math.max(0, p.stock_qty) * (p.sale_price - p.cost_price) * 100
+                                ) / 100,
+                                currency
+                              )}
+                            </td>
+                          )}
                           <td className="py-3 pr-4">
                             <CustomBadge
                               tone={

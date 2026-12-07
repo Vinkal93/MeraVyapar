@@ -495,6 +495,8 @@ export function createPurchase(
        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
 
+    const totalLineTaxable = calc.lines.reduce((s, lc) => s + lc.taxableValue, 0);
+
     for (let i = 0; i < resolvedLines.length; i++) {
       const l = resolvedLines[i];
       const lc = calc.lines[i];
@@ -522,10 +524,38 @@ export function createPurchase(
           quantity: l.quantity,
           transactionUnit: l.unit,
         });
-        const baseCostPrice = conv.factor > 0 ? roundMoney(l.unitRate / conv.factor) : l.unitRate;
+
+        const share =
+          totalLineTaxable > 0
+            ? lc.taxableValue / totalLineTaxable
+            : 1 / Math.max(1, resolvedLines.length);
+        const netBillAdj = (calc.shippingCharges - calc.billDiscountAmount) * share;
+        const effectiveLineCost = Math.max(0, lc.taxableValue + netBillAdj);
+
+        const curProd = db
+          .prepare(
+            "SELECT COALESCE(stock_qty, 0) as stock_qty, COALESCE(cost_price, 0) as cost_price FROM products WHERE id = ? AND business_id = ?"
+          )
+          .get(l.productId, businessId) as
+          | { stock_qty: number; cost_price: number }
+          | undefined;
+
+        const existingQty = Math.max(0, curProd?.stock_qty ?? 0);
+        const existingCost = Math.max(0, curProd?.cost_price ?? 0);
+        const receivedBaseQty = Math.max(0, conv.baseQuantity);
+        const combinedQty = existingQty + receivedBaseQty;
+
+        const weightedAvgCost =
+          combinedQty > 0
+            ? Math.round(((existingQty * existingCost + effectiveLineCost) / combinedQty) * 10000) /
+              10000
+            : conv.factor > 0
+              ? roundMoney(l.unitRate / conv.factor)
+              : l.unitRate;
+
         db.prepare(
           "UPDATE products SET cost_price = ?, updated_at = datetime('now') WHERE id = ? AND business_id = ?"
-        ).run(baseCostPrice, l.productId, businessId);
+        ).run(weightedAvgCost, l.productId, businessId);
 
         applyStockMovement(db, {
           businessId,

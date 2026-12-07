@@ -335,9 +335,17 @@ export interface InventorySummary {
   inStockItems: number;
   lowStockItems: number;
   outOfStockItems: number;
+  totalAvailableQty: number;
+  totalStockInvestment: number;
+  currentStockCostValue: number;
+  expectedSalesValue: number;
+  expectedGrossProfit: number;
 }
 
-export function getInventorySummary(businessId: string): InventorySummary {
+export function getInventorySummary(
+  businessId: string,
+  includeCost = true
+): InventorySummary {
   const db = getDb();
   const row = db
     .prepare(
@@ -345,7 +353,10 @@ export function getInventorySummary(businessId: string): InventorySummary {
          COUNT(*) as total_products,
          SUM(CASE WHEN stock_qty > COALESCE(low_stock_threshold, 10) THEN 1 ELSE 0 END) as in_stock,
          SUM(CASE WHEN stock_qty > 0 AND stock_qty <= COALESCE(low_stock_threshold, 10) THEN 1 ELSE 0 END) as low_stock,
-         SUM(CASE WHEN stock_qty <= 0 THEN 1 ELSE 0 END) as out_of_stock
+         SUM(CASE WHEN stock_qty <= 0 THEN 1 ELSE 0 END) as out_of_stock,
+         COALESCE(SUM(CASE WHEN stock_qty > 0 THEN stock_qty ELSE 0 END), 0) as total_available_qty,
+         COALESCE(SUM(CASE WHEN stock_qty > 0 THEN stock_qty * COALESCE(cost_price, 0) ELSE 0 END), 0) as stock_cost_value,
+         COALESCE(SUM(CASE WHEN stock_qty > 0 THEN stock_qty * COALESCE(sale_price, 0) ELSE 0 END), 0) as expected_sales_value
        FROM products
        WHERE business_id = ? AND is_active = 1`
     )
@@ -354,13 +365,30 @@ export function getInventorySummary(businessId: string): InventorySummary {
     in_stock: number | null;
     low_stock: number | null;
     out_of_stock: number | null;
+    total_available_qty: number | null;
+    stock_cost_value: number | null;
+    expected_sales_value: number | null;
   };
+
+  const stockCostValue = includeCost
+    ? Math.round((row.stock_cost_value ?? 0) * 100) / 100
+    : 0;
+  const expectedSalesValue =
+    Math.round((row.expected_sales_value ?? 0) * 100) / 100;
+  const expectedGrossProfit = includeCost
+    ? Math.round((expectedSalesValue - stockCostValue) * 100) / 100
+    : 0;
 
   return {
     totalProducts: row.total_products ?? 0,
     inStockItems: row.in_stock ?? 0,
     lowStockItems: row.low_stock ?? 0,
     outOfStockItems: row.out_of_stock ?? 0,
+    totalAvailableQty: Math.round((row.total_available_qty ?? 0) * 100) / 100,
+    totalStockInvestment: stockCostValue,
+    currentStockCostValue: stockCostValue,
+    expectedSalesValue,
+    expectedGrossProfit,
   };
 }
 
@@ -556,9 +584,79 @@ export function getProductById(
     last_purchased_date: string | null;
   };
 
+  const movSummary = db
+    .prepare(
+      `SELECT
+         COALESCE(SUM(CASE WHEN movement_type = 'opening_stock' THEN quantity ELSE 0 END), 0) as opening_qty,
+         COALESCE(SUM(CASE WHEN movement_type = 'purchase_received' THEN quantity ELSE 0 END), 0) as purchased_qty,
+         COALESCE(SUM(CASE WHEN movement_type = 'sale' THEN ABS(quantity) ELSE 0 END), 0) as sold_qty,
+         COALESCE(SUM(CASE WHEN movement_type = 'purchase_return' THEN ABS(quantity) ELSE 0 END), 0) as purchase_return_qty,
+         COALESCE(SUM(CASE WHEN movement_type = 'sales_return' THEN quantity ELSE 0 END), 0) as sales_return_qty,
+         COALESCE(SUM(CASE WHEN movement_type IN ('adjustment_increase', 'adjustment_decrease', 'reversal') THEN quantity ELSE 0 END), 0) as adjustment_qty
+       FROM stock_movements
+       WHERE business_id = ? AND product_id = ?`
+    )
+    .get(businessId, productId) as {
+    opening_qty: number;
+    purchased_qty: number;
+    sold_qty: number;
+    purchase_return_qty: number;
+    sales_return_qty: number;
+    adjustment_qty: number;
+  };
+
+  const purchaseBills = db
+    .prepare(
+      `SELECT pi.purchase_id, pur.bill_no, pur.bill_date, pur.supplier_name,
+              pi.quantity, pi.unit, pi.unit_rate, pi.line_total
+       FROM purchase_items pi
+       JOIN purchase_invoices pur ON pur.id = pi.purchase_id
+       WHERE pi.business_id = ? AND pi.product_id = ? AND pur.status = 'confirmed'
+       ORDER BY pur.bill_date DESC, pur.created_at DESC
+       LIMIT 20`
+    )
+    .all(businessId, productId) as Array<Record<string, unknown>>;
+
+  const salesBills = db
+    .prepare(
+      `SELECT si.invoice_id, inv.invoice_no, inv.invoice_date, inv.customer_name,
+              si.quantity, si.unit, si.unit_price, si.line_total
+       FROM sales_items si
+       JOIN sales_invoices inv ON inv.id = si.invoice_id
+       WHERE si.business_id = ? AND si.product_id = ? AND inv.status = 'confirmed'
+       ORDER BY inv.invoice_date DESC, inv.created_at DESC
+       LIMIT 20`
+    )
+    .all(businessId, productId) as Array<Record<string, unknown>>;
+
+  const availableQty = Math.max(0, row.stock_qty);
+  const currentInvestment = includeCost
+    ? Math.round(availableQty * row.cost_price * 100) / 100
+    : null;
+  const expectedSalesValue = Math.round(availableQty * row.sale_price * 100) / 100;
+  const expectedProfit = includeCost
+    ? Math.round((expectedSalesValue - (currentInvestment ?? 0)) * 100) / 100
+    : null;
+
   return {
     product,
     movements: movements.map((m) => ({ ...m })),
+    purchaseBills: purchaseBills.map((b) => ({ ...b })),
+    salesBills: salesBills.map((b) => ({ ...b })),
+    financialSummary: {
+      openingStockQty: movSummary.opening_qty,
+      totalPurchasedQty: movSummary.purchased_qty,
+      totalSoldQty: movSummary.sold_qty,
+      totalPurchaseReturnQty: movSummary.purchase_return_qty,
+      totalSalesReturnQty: movSummary.sales_return_qty,
+      totalAdjustmentQty: movSummary.adjustment_qty,
+      currentAvailableQty: row.stock_qty,
+      averagePurchaseCost: includeCost ? Math.round(row.cost_price * 100) / 100 : null,
+      sellingPrice: row.sale_price,
+      currentStockInvestment: currentInvestment,
+      expectedSalesValue,
+      expectedProfit,
+    },
     salesPerformance: {
       totalQtySold: salesPerf.total_qty_sold,
       salesRevenue: salesPerf.sales_revenue,
@@ -567,11 +665,11 @@ export function getProductById(
     purchaseHistory: {
       totalQtyPurchased: purchasePerf.total_qty_purchased,
       purchaseValue: includeCost
-        ? purchasePerf.total_qty_purchased * row.cost_price
+        ? Math.round(purchasePerf.total_qty_purchased * row.cost_price * 100) / 100
         : null,
       lastPurchasedDate: purchasePerf.last_purchased_date,
     },
-    stockValuation: includeCost ? row.stock_qty * row.cost_price : null,
+    stockValuation: includeCost ? Math.round(row.stock_qty * row.cost_price * 100) / 100 : null,
   };
 }
 

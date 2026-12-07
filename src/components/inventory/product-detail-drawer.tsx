@@ -24,9 +24,41 @@ interface MovementItem {
   created_at: string;
 }
 
+interface ProductBillRow {
+  purchase_id?: string;
+  invoice_id?: string;
+  bill_no?: string;
+  invoice_no?: string;
+  bill_date?: string;
+  invoice_date?: string;
+  supplier_name?: string;
+  customer_name?: string;
+  quantity: number;
+  unit: string;
+  unit_rate?: number;
+  unit_price?: number;
+  line_total: number;
+}
+
 interface ProductDetailResponse {
   product: ProductRecord;
   movements: MovementItem[];
+  purchaseBills?: ProductBillRow[];
+  salesBills?: ProductBillRow[];
+  financialSummary?: {
+    openingStockQty: number;
+    totalPurchasedQty: number;
+    totalSoldQty: number;
+    totalPurchaseReturnQty: number;
+    totalSalesReturnQty: number;
+    totalAdjustmentQty: number;
+    currentAvailableQty: number;
+    averagePurchaseCost: number | null;
+    sellingPrice: number;
+    currentStockInvestment: number | null;
+    expectedSalesValue: number;
+    expectedProfit: number | null;
+  };
   salesPerformance: {
     totalQtySold: number;
     salesRevenue: number;
@@ -54,7 +86,7 @@ export function ProductDetailDrawer({
   const [data, setData] = useState<ProductDetailResponse | null>(null);
   const [loading, setLoading] = useState(Boolean(open && productId));
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"overview" | "history">(initialTab);
+  const [tab, setTab] = useState<"overview" | "history" | "bills">(initialTab);
 
   useEffect(() => {
     if (!open || !productId) return;
@@ -118,7 +150,18 @@ export function ProductDetailDrawer({
                   : "text-[#667085]"
               }`}
             >
-              Overview &amp; Pricing
+              Financials
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("bills")}
+              className={`flex-1 rounded-lg py-1.5 text-[12px] font-semibold cursor-pointer ${
+                tab === "bills"
+                  ? "bg-white text-[#172033] shadow-2xs"
+                  : "text-[#667085]"
+              }`}
+            >
+              Bills ({(data.purchaseBills?.length ?? 0) + (data.salesBills?.length ?? 0)})
             </button>
             <button
               type="button"
@@ -129,7 +172,7 @@ export function ProductDetailDrawer({
                   : "text-[#667085]"
               }`}
             >
-              Stock History ({data.movements.length})
+              Ledger ({data.movements.length})
             </button>
           </div>
 
@@ -201,14 +244,53 @@ export function ProductDetailDrawer({
                 </div>
               </div>
 
-              {/* B. Pricing & C. Stock Overview */}
+              {/* B. Pricing & Financial Valuation */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-2xl border border-[#EAECF0] p-3.5 text-[12px]">
-                  <p className="text-[#667085]">Selling Price</p>
+                  <p className="text-[#667085]">Avg Purchase Cost</p>
                   <p className="mt-0.5 text-lg font-bold text-[#172033]">
-                    ₹{prod.sale_price.toLocaleString("en-IN")}
+                    {data.financialSummary?.averagePurchaseCost !== null &&
+                    data.financialSummary?.averagePurchaseCost !== undefined
+                      ? `₹${data.financialSummary.averagePurchaseCost.toLocaleString("en-IN")}`
+                      : "Restricted"}
                   </p>
-                  {prod.cost_price > 0 && (
+                  <p className="mt-1 text-[11px] text-[#667085]">
+                    Selling Price: ₹{prod.sale_price.toLocaleString("en-IN")}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-[#EAECF0] p-3.5 text-[12px]">
+                  <p className="text-[#667085]">Current Stock</p>
+                  <p className="mt-0.5 text-lg font-bold text-[#172033]">
+                    {prod.stock_qty} {prod.unit}
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#667085]">
+                    Alert at ≤ {prod.low_stock_threshold}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-[#EAECF0] p-3.5 text-[12px]">
+                  <p className="text-[#667085]">Stock Investment</p>
+                  <p className="mt-0.5 text-base font-bold text-[#172033]">
+                    {data.financialSummary?.currentStockInvestment !== null &&
+                    data.financialSummary?.currentStockInvestment !== undefined
+                      ? `₹${data.financialSummary.currentStockInvestment.toLocaleString("en-IN")}`
+                      : "Restricted"}
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#667085]">
+                    Exp. Sales: ₹{(data.financialSummary?.expectedSalesValue ?? 0).toLocaleString("en-IN")}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-[#EAECF0] p-3.5 text-[12px]">
+                  <p className="text-[#667085]">Expected Profit</p>
+                  <p className="mt-0.5 text-base font-bold text-[#10B981]">
+                    {data.financialSummary?.expectedProfit !== null &&
+                    data.financialSummary?.expectedProfit !== undefined
+                      ? `₹${data.financialSummary.expectedProfit.toLocaleString("en-IN")}`
+                      : "Restricted"}
+                  </p>
+                  {prod.cost_price > 0 && prod.sale_price > 0 && (
                     <p className="mt-1 text-[11px] text-[#10B981]">
                       Margin:{" "}
                       {Math.round(
@@ -219,19 +301,57 @@ export function ProductDetailDrawer({
                     </p>
                   )}
                 </div>
-
-                <div className="rounded-2xl border border-[#EAECF0] p-3.5 text-[12px]">
-                  <p className="text-[#667085]">Current Stock</p>
-                  <p className="mt-0.5 text-lg font-bold text-[#172033]">
-                    {prod.stock_qty} {prod.unit}
-                  </p>
-                  <p className="mt-1 text-[11px] text-[#667085]">
-                    Alert at ≤ {prod.low_stock_threshold}
-                    {data.stockValuation !== null &&
-                      ` • Val: ₹${data.stockValuation.toLocaleString("en-IN")}`}
-                  </p>
-                </div>
               </div>
+
+              {/* Stock Movement Breakdown */}
+              {data.financialSummary && (
+                <div className="rounded-2xl border border-[#EAECF0] p-4 space-y-2.5 text-[12px]">
+                  <p className="text-[13px] font-bold text-[#172033]">
+                    Stock Flow Breakdown
+                  </p>
+                  <div className="grid grid-cols-2 gap-y-2 gap-x-4">
+                    <div className="flex justify-between">
+                      <span className="text-[#667085]">Opening Stock</span>
+                      <span className="font-semibold text-[#172033]">
+                        {data.financialSummary.openingStockQty} {prod.unit}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#667085]">Total Purchased</span>
+                      <span className="font-semibold text-[#10B981]">
+                        +{data.financialSummary.totalPurchasedQty} {prod.unit}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#667085]">Total Sold</span>
+                      <span className="font-semibold text-[#EF4444]">
+                        -{data.financialSummary.totalSoldQty} {prod.unit}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#667085]">Sales Returns</span>
+                      <span className="font-semibold text-[#10B981]">
+                        +{data.financialSummary.totalSalesReturnQty} {prod.unit}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#667085]">Purchase Returns</span>
+                      <span className="font-semibold text-[#EF4444]">
+                        -{data.financialSummary.totalPurchaseReturnQty} {prod.unit}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#667085]">Adjustments</span>
+                      <span className="font-semibold text-[#172033]">
+                        {data.financialSummary.totalAdjustmentQty >= 0
+                          ? `+${data.financialSummary.totalAdjustmentQty}`
+                          : data.financialSummary.totalAdjustmentQty}{" "}
+                        {prod.unit}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* E. Sales & F. Purchase Performance */}
               <div className="rounded-2xl border border-[#EAECF0] p-4 space-y-3 text-[12px]">
@@ -262,6 +382,74 @@ export function ProductDetailDrawer({
                 </div>
               </div>
             </>
+          ) : tab === "bills" ? (
+            <div className="space-y-4 text-[12px]">
+              <div>
+                <p className="mb-2 text-[13px] font-bold text-[#172033]">
+                  Purchase History ({data.purchaseBills?.length ?? 0})
+                </p>
+                {!data.purchaseBills || data.purchaseBills.length === 0 ? (
+                  <p className="rounded-xl border border-[#EAECF0] p-3 text-[#667085]">
+                    No confirmed purchases for this item yet.
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {data.purchaseBills.map((b, idx) => (
+                      <li
+                        key={`${b.purchase_id}-${idx}`}
+                        className="flex items-center justify-between rounded-xl border border-[#EAECF0] p-3"
+                      >
+                        <div>
+                          <p className="font-semibold text-[#172033]">
+                            {b.bill_no} • {b.supplier_name}
+                          </p>
+                          <p className="text-[11px] text-[#667085]">
+                            {b.bill_date} • {b.quantity} {b.unit} @ ₹
+                            {(b.unit_rate ?? 0).toLocaleString("en-IN")}
+                          </p>
+                        </div>
+                        <span className="font-bold text-[#172033]">
+                          ₹{b.line_total.toLocaleString("en-IN")}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div>
+                <p className="mb-2 text-[13px] font-bold text-[#172033]">
+                  Sales History ({data.salesBills?.length ?? 0})
+                </p>
+                {!data.salesBills || data.salesBills.length === 0 ? (
+                  <p className="rounded-xl border border-[#EAECF0] p-3 text-[#667085]">
+                    No confirmed sales for this item yet.
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {data.salesBills.map((s, idx) => (
+                      <li
+                        key={`${s.invoice_id}-${idx}`}
+                        className="flex items-center justify-between rounded-xl border border-[#EAECF0] p-3"
+                      >
+                        <div>
+                          <p className="font-semibold text-[#172033]">
+                            {s.invoice_no} • {s.customer_name}
+                          </p>
+                          <p className="text-[11px] text-[#667085]">
+                            {s.invoice_date} • {s.quantity} {s.unit} @ ₹
+                            {(s.unit_price ?? 0).toLocaleString("en-IN")}
+                          </p>
+                        </div>
+                        <span className="font-bold text-[#10B981]">
+                          ₹{s.line_total.toLocaleString("en-IN")}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
           ) : data.movements.length === 0 ? (
             <EmptyState
               title="No stock movements"

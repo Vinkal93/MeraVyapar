@@ -933,7 +933,12 @@ export function processSalesReturn(
 
   const item = db
     .prepare(
-      "SELECT id, product_id, product_name, quantity, unit_price, gst_rate, COALESCE(returned_qty, 0) as returned_qty FROM sales_items WHERE id = ? AND invoice_id = ? AND business_id = ?"
+      `SELECT id, product_id, product_name, quantity, unit_price,
+              COALESCE(cost_price, 0) as cost_price, gst_rate,
+              COALESCE(tax_amount, 0) as tax_amount,
+              COALESCE(line_total, 0) as line_total,
+              COALESCE(returned_qty, 0) as returned_qty
+       FROM sales_items WHERE id = ? AND invoice_id = ? AND business_id = ?`
     )
     .get(params.itemId, invoiceId, businessId) as
     | {
@@ -942,7 +947,10 @@ export function processSalesReturn(
         product_name: string;
         quantity: number;
         unit_price: number;
+        cost_price: number;
         gst_rate: number;
+        tax_amount: number;
+        line_total: number;
         returned_qty: number;
       }
     | undefined;
@@ -954,10 +962,20 @@ export function processSalesReturn(
     throw new Error(`Invalid return quantity. Eligible: ${eligible}`);
   }
 
-  const refundAmount = roundMoney(
-    returnQty * item.unit_price * (1 + item.gst_rate / 100)
-  );
+  const ratio = item.quantity > 0 ? returnQty / item.quantity : 0;
+  const refundAmount =
+    item.line_total > 0
+      ? roundMoney(item.line_total * ratio)
+      : roundMoney(returnQty * item.unit_price * (1 + item.gst_rate / 100));
+  const taxReturn =
+    item.tax_amount > 0
+      ? roundMoney(item.tax_amount * ratio)
+      : roundMoney(refundAmount - refundAmount / (1 + (item.gst_rate || 0) / 100));
   const condition = params.condition === "damaged" ? "damaged" : "sellable";
+  const cogsReturn =
+    condition === "sellable"
+      ? roundMoney(returnQty * Math.max(0, item.cost_price || 0))
+      : 0;
 
   db.exec("BEGIN");
   try {
@@ -1046,7 +1064,8 @@ export function processSalesReturn(
       returnNo: inv.invoice_no,
       returnDate: new Date().toISOString().slice(0, 10),
       totalReturn: refundAmount,
-      taxReturn: roundMoney(refundAmount - (refundAmount / (1 + (item.gst_rate || 0) / 100))),
+      taxReturn,
+      cogsReturn,
       userId,
       userName,
     });

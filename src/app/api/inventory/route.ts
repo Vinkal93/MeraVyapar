@@ -48,7 +48,7 @@ export async function GET(req: Request) {
   const includeCost = assertPermission(ctx, "inventory:view_cost");
   const bizId = ctx.activeBusiness.id;
 
-  const summary = getInventorySummary(bizId);
+  const summary = getInventorySummary(bizId, includeCost);
   const productPage = getProducts(bizId, filters);
   if (!includeCost) {
     productPage.items = productPage.items.map((p) => ({ ...p, cost_price: 0 }));

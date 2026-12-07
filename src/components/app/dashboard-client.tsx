@@ -343,103 +343,223 @@ export function DashboardClient({
           <LoadingSkeleton />
         </div>
       ) : (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              title="Total Sales"
-              value={`₹${data.topMetrics.totalSales.toLocaleString("en-IN")}`}
-              changePct={data.topMetrics.salesChangePct}
-              tone="blue"
-              icon={<ShoppingCart className="h-5 w-5" aria-hidden="true" />}
-              sparkline={data.topMetrics.salesSparkline}
-              onClick={() => openKpiDrilldown("totalSales")}
-              details={{
-                rows: [
-                  { label: "Total Sales (Current)", value: `₹${data.topMetrics.totalSales.toLocaleString("en-IN")}`, note: `${data.topMetrics.totalBills} confirmed bill(s)` },
-                  ...(data.topMetrics.breakdowns?.sales || []),
-                ],
-              }}
-            />
-            <StatCard
-              title="Total Purchase"
-              value={`₹${data.topMetrics.totalPurchase.toLocaleString("en-IN")}`}
-              changePct={data.topMetrics.purchaseChangePct}
-              tone="green"
-              icon={<ShoppingBag className="h-5 w-5" aria-hidden="true" />}
-              sparkline={data.topMetrics.purchaseSparkline}
-              onClick={() => openKpiDrilldown("totalPurchase")}
-              details={{
-                rows: [
-                  { label: "Total Purchases", value: `₹${data.topMetrics.totalPurchase.toLocaleString("en-IN")}` },
-                  ...(data.topMetrics.breakdowns?.purchases || []),
-                ],
-              }}
-            />
-            <StatCard
-              title={
-                data.topMetrics.profitProvisional
-                  ? "Net Profit (Provisional)"
-                  : "Net Profit"
-              }
-              value={`₹${data.topMetrics.netProfit.toLocaleString("en-IN")}`}
-              changePct={data.topMetrics.profitChangePct}
-              tone="purple"
-              icon={<TrendingUp className="h-5 w-5" aria-hidden="true" />}
-              sparkline={data.topMetrics.profitSparkline}
-              onClick={() => openKpiDrilldown("netProfit")}
-              details={{
-                rows: [
-                  { label: "Ex-Tax Sales (Net)", value: `₹${Math.round(data.topMetrics.exTaxSales ?? 0).toLocaleString("en-IN")}` },
-                  { label: "Cost of Goods Sold (COGS)", value: `- ₹${Math.round(data.topMetrics.totalCogs ?? 0).toLocaleString("en-IN")}` },
-                  { label: "Operating Expenses", value: `- ₹${Math.round(data.topMetrics.totalExpenses ?? 0).toLocaleString("en-IN")}` },
-                  { label: "Net Profit", value: `₹${data.topMetrics.netProfit.toLocaleString("en-IN")}` },
-                ],
-              }}
-            />
-            <StatCard
-              title="Total Assets"
-              value={`₹${(data.topMetrics.totalAssets ?? totalAssetsValue).toLocaleString("en-IN")}`}
-              subtext={`${data.topMetrics.totalStockItems} items • ₹${(data.topMetrics.inventoryValuation ?? stockAssetValue).toLocaleString("en-IN")} stock`}
-              tone="orange"
-              icon={<Landmark className="h-5 w-5" aria-hidden="true" />}
-              sparkline={data.topMetrics.stockSparkline}
-              onClick={() => openKpiDrilldown("totalAssets")}
-            />
+        <div className="space-y-5">
+          {/* Section A: Business Performance */}
+          <div>
+            <div className="mb-2.5 flex items-center justify-between">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[#475467]">
+                Section A — Business Performance ({data.topMetrics.bounds.label})
+              </h2>
+              <span className="text-[11px] text-[#667085]">Click any card for calculation &amp; bills</span>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <StatCard
+                title="Total Sales"
+                value={`₹${data.topMetrics.totalSales.toLocaleString("en-IN")}`}
+                changePct={data.topMetrics.salesChangePct}
+                tone="blue"
+                icon={<ShoppingCart className="h-5 w-5" aria-hidden="true" />}
+                sparkline={data.topMetrics.salesSparkline}
+                onClick={() => openKpiDrilldown("totalSales")}
+                details={{
+                  rows: [
+                    { label: "Total Sales (Current)", value: `₹${data.topMetrics.totalSales.toLocaleString("en-IN")}`, note: `${data.topMetrics.totalBills} confirmed bill(s)` },
+                    ...(data.topMetrics.breakdowns?.sales || []),
+                  ],
+                }}
+              />
+              <StatCard
+                title="Cost of Goods Sold (COGS)"
+                value={`₹${Math.round(data.topMetrics.totalCogs ?? 0).toLocaleString("en-IN")}`}
+                subtext="Purchase cost of sold items"
+                tone="orange"
+                icon={<Package className="h-5 w-5" aria-hidden="true" />}
+                onClick={() => openKpiDrilldown("totalCogs")}
+              />
+              <StatCard
+                title="Gross Profit"
+                value={`₹${Math.round(data.topMetrics.grossProfit ?? 0).toLocaleString("en-IN")}`}
+                subtext="Sales Revenue − COGS"
+                tone="green"
+                icon={<TrendingUp className="h-5 w-5" aria-hidden="true" />}
+                onClick={() => openKpiDrilldown("grossProfit")}
+              />
+              <StatCard
+                title="Operating Expenses"
+                value={`₹${Math.round(data.topMetrics.totalExpenses ?? 0).toLocaleString("en-IN")}`}
+                subtext="Rent, salary, utilities & shop expenses"
+                tone="red"
+                icon={<Receipt className="h-5 w-5" aria-hidden="true" />}
+                onClick={() => openKpiDrilldown("operatingExpenses")}
+              />
+              <StatCard
+                title={
+                  data.topMetrics.profitProvisional
+                    ? "Net Profit (Provisional)"
+                    : "Net Profit"
+                }
+                value={`₹${data.topMetrics.netProfit.toLocaleString("en-IN")}`}
+                changePct={data.topMetrics.profitChangePct}
+                tone="purple"
+                icon={<TrendingUp className="h-5 w-5" aria-hidden="true" />}
+                sparkline={data.topMetrics.profitSparkline}
+                onClick={() => openKpiDrilldown("netProfit")}
+                details={{
+                  rows: [
+                    { label: "Ex-Tax Sales (Net)", value: `₹${Math.round(data.topMetrics.exTaxSales ?? 0).toLocaleString("en-IN")}` },
+                    { label: "Cost of Goods Sold (COGS)", value: `- ₹${Math.round(data.topMetrics.totalCogs ?? 0).toLocaleString("en-IN")}` },
+                    { label: "Operating Expenses", value: `- ₹${Math.round(data.topMetrics.totalExpenses ?? 0).toLocaleString("en-IN")}` },
+                    { label: "Net Profit", value: `₹${data.topMetrics.netProfit.toLocaleString("en-IN")}` },
+                  ],
+                }}
+              />
+              <StatCard
+                title="Total Purchases"
+                value={`₹${data.topMetrics.totalPurchase.toLocaleString("en-IN")}`}
+                changePct={data.topMetrics.purchaseChangePct}
+                tone="blue"
+                icon={<ShoppingBag className="h-5 w-5" aria-hidden="true" />}
+                sparkline={data.topMetrics.purchaseSparkline}
+                onClick={() => openKpiDrilldown("totalPurchase")}
+                details={{
+                  rows: [
+                    { label: "Total Purchases", value: `₹${data.topMetrics.totalPurchase.toLocaleString("en-IN")}` },
+                    ...(data.topMetrics.breakdowns?.purchases || []),
+                  ],
+                }}
+              />
+            </div>
           </div>
 
-          {/* 10 Secondary Interactive Accounting & Liquidity KPI Cards (Total = 14 KPIs) */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {(
-              [
-                { key: "grossProfit", label: "Gross Profit", val: data.topMetrics.grossProfit ?? 0 },
-                { key: "totalLiabilities", label: "Total Liabilities", val: data.topMetrics.totalLiabilities ?? 0 },
-                { key: "accountsReceivable", label: "Accounts Receivable", val: data.topMetrics.accountsReceivable ?? receivables },
-                { key: "accountsPayable", label: "Accounts Payable", val: data.topMetrics.accountsPayable ?? payables },
-                { key: "inventoryValuation", label: "Inventory Valuation", val: data.topMetrics.inventoryValuation ?? stockAssetValue },
-                { key: "cashInHand", label: "Cash in Hand", val: data.topMetrics.cashInHand ?? cashBalance },
-                { key: "bankBalance", label: "Bank Balance", val: data.topMetrics.bankBalance ?? bankBalance },
-                { key: "outstandingDues", label: "Outstanding Dues", val: data.topMetrics.outstandingDues ?? receivables + payables },
-                { key: "overdueReceivables", label: "Overdue Receivables", val: data.topMetrics.overdueReceivables ?? 0 },
-                { key: "overduePayables", label: "Overdue Payables", val: data.topMetrics.overduePayables ?? 0 },
-              ] as Array<{ key: DashboardKpiKey; label: string; val: number }>
-            ).map((kpi) => (
+          {/* Section B: Money Position */}
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[#475467]">
+                Section B — Money Position (Live Balances)
+              </h2>
+              <span className="text-[11px] text-[#667085]">Cash, Bank, Dues &amp; Assets</span>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
+              {(
+                [
+                  { key: "cashInHand", label: "Cash in Hand", val: data.topMetrics.cashInHand ?? cashBalance },
+                  { key: "bankBalance", label: "Bank Balance", val: data.topMetrics.bankBalance ?? bankBalance },
+                  { key: "accountsReceivable", label: "Customer Receivables", val: data.topMetrics.accountsReceivable ?? receivables },
+                  { key: "accountsPayable", label: "Supplier Payables", val: data.topMetrics.accountsPayable ?? payables },
+                  { key: "inventoryValuation", label: "Total Stock Investment", val: data.topMetrics.totalStockInvestment ?? data.topMetrics.inventoryValuation ?? stockAssetValue },
+                  { key: "totalAssets", label: "Total Assets", val: data.topMetrics.totalAssets ?? totalAssetsValue },
+                  { key: "totalLiabilities", label: "Total Liabilities", val: data.topMetrics.totalLiabilities ?? 0 },
+                ] as Array<{ key: DashboardKpiKey; label: string; val: number }>
+              ).map((kpi) => (
+                <button
+                  key={kpi.key}
+                  type="button"
+                  onClick={() => openKpiDrilldown(kpi.key)}
+                  className="group rounded-xl border border-[#EAECF0] bg-white px-3.5 py-2.5 text-left shadow-xs transition-all hover:border-indigo-300 hover:shadow-sm cursor-pointer"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-medium text-[#667085] group-hover:text-indigo-700">
+                      {kpi.label}
+                    </span>
+                    <ArrowRight className="h-3 w-3 text-slate-300 group-hover:text-indigo-500" />
+                  </div>
+                  <div className="mt-1 text-base font-bold text-[#172033]">
+                    ₹{Math.round(kpi.val).toLocaleString("en-IN")}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Section C: Inventory Performance */}
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[#475467]">
+                Section C — Inventory Performance
+              </h2>
+              <Link href="/inventory" className="text-[11px] font-semibold text-[#3478F6] hover:underline">
+                Open Inventory →
+              </Link>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
               <button
-                key={kpi.key}
                 type="button"
-                onClick={() => openKpiDrilldown(kpi.key)}
+                onClick={() => openKpiDrilldown("inventoryValuation")}
                 className="group rounded-xl border border-[#EAECF0] bg-white px-3.5 py-2.5 text-left shadow-xs transition-all hover:border-indigo-300 hover:shadow-sm cursor-pointer"
               >
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-medium text-[#667085] group-hover:text-indigo-700">
-                    {kpi.label}
+                    Current Stock Cost Value
                   </span>
                   <ArrowRight className="h-3 w-3 text-slate-300 group-hover:text-indigo-500" />
                 </div>
                 <div className="mt-1 text-base font-bold text-[#172033]">
-                  ₹{Math.round(kpi.val).toLocaleString("en-IN")}
+                  ₹{Math.round(data.topMetrics.inventoryValuation ?? stockAssetValue).toLocaleString("en-IN")}
                 </div>
               </button>
-            ))}
+
+              <button
+                type="button"
+                onClick={() => openKpiDrilldown("expectedSalesValue")}
+                className="group rounded-xl border border-[#EAECF0] bg-white px-3.5 py-2.5 text-left shadow-xs transition-all hover:border-indigo-300 hover:shadow-sm cursor-pointer"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-medium text-[#667085] group-hover:text-indigo-700">
+                    Expected Sales Value
+                  </span>
+                  <ArrowRight className="h-3 w-3 text-slate-300 group-hover:text-indigo-500" />
+                </div>
+                <div className="mt-1 text-base font-bold text-[#172033]">
+                  ₹{Math.round(data.topMetrics.expectedSalesValue ?? 0).toLocaleString("en-IN")}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openKpiDrilldown("expectedStockProfit")}
+                className="group rounded-xl border border-[#EAECF0] bg-white px-3.5 py-2.5 text-left shadow-xs transition-all hover:border-emerald-300 hover:shadow-sm cursor-pointer"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-medium text-[#667085] group-hover:text-emerald-700">
+                    Expected Stock Profit
+                  </span>
+                  <ArrowRight className="h-3 w-3 text-slate-300 group-hover:text-emerald-500" />
+                </div>
+                <div className="mt-1 text-base font-bold text-[#10B981]">
+                  ₹{Math.round(data.topMetrics.expectedStockProfit ?? 0).toLocaleString("en-IN")}
+                </div>
+              </button>
+
+              <Link
+                href="/inventory?status=low_stock"
+                className="group rounded-xl border border-[#EAECF0] bg-white px-3.5 py-2.5 text-left shadow-xs transition-all hover:border-amber-300 hover:shadow-sm"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-medium text-[#667085] group-hover:text-amber-700">
+                    Low Stock Items
+                  </span>
+                  <ArrowRight className="h-3 w-3 text-slate-300 group-hover:text-amber-500" />
+                </div>
+                <div className="mt-1 text-base font-bold text-[#D97706]">
+                  {data.topMetrics.lowStockCount ?? 0}
+                </div>
+              </Link>
+
+              <Link
+                href="/inventory?status=out_of_stock"
+                className="group rounded-xl border border-[#EAECF0] bg-white px-3.5 py-2.5 text-left shadow-xs transition-all hover:border-rose-300 hover:shadow-sm"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-medium text-[#667085] group-hover:text-rose-700">
+                    Out of Stock Items
+                  </span>
+                  <ArrowRight className="h-3 w-3 text-slate-300 group-hover:text-rose-500" />
+                </div>
+                <div className="mt-1 text-base font-bold text-[#EF4444]">
+                  {data.topMetrics.outOfStockCount ?? 0}
+                </div>
+              </Link>
+            </div>
           </div>
         </div>
       )}
@@ -1088,7 +1208,10 @@ export function DashboardClient({
                 Formula ({kpiDrilldown.bounds.label})
               </div>
               <div className="mt-0.5 text-sm font-medium text-slate-800">{kpiDrilldown.formula}</div>
-              <div className="mt-1 text-xl font-bold text-indigo-900">
+              {kpiDrilldown.explanation && (
+                <p className="mt-1 text-xs text-slate-600">{kpiDrilldown.explanation}</p>
+              )}
+              <div className="mt-1.5 text-xl font-bold text-indigo-900">
                 ₹{kpiDrilldown.value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
             </div>
@@ -1126,6 +1249,11 @@ export function DashboardClient({
                         <div className="text-[11px] text-slate-500">
                           {tx.date} • {tx.status}
                         </div>
+                        {tx.meta && (
+                          <div className="mt-0.5 text-[11px] text-indigo-700 font-medium">
+                            {tx.meta}
+                          </div>
+                        )}
                       </div>
                       <div className="font-bold text-indigo-700">
                         ₹{tx.amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
