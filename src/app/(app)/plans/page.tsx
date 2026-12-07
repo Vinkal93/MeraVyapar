@@ -36,7 +36,7 @@ async function PlansContent() {
   ).c;
   const staffCount = (
     db
-      .prepare("SELECT COUNT(*) as c FROM business_members WHERE business_id = ? AND status = 'active'")
+      .prepare("SELECT COUNT(*) as c FROM business_members WHERE business_id = ? AND is_active = 1")
       .get(bizId) as { c: number }
   ).c;
 
