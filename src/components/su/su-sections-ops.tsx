@@ -18,7 +18,7 @@ import { CustomModal } from "@/components/ui/custom-modal";
 import { CustomBadge, CustomButton } from "@/components/ui/primitives";
 import { StatCard } from "@/components/ui/stat-card";
 import type { SuActionCaller } from "./su-sections-core";
-import type { SuControlSnapshot, SuPayment, SuTicket } from "./su-types";
+import type { SuControlSnapshot, SuPayment, SuTicket, SuUser } from "./su-types";
 
 function fmtInr(n: number) {
   return `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -473,7 +473,35 @@ export function UsersSection({
   callAction: SuActionCaller;
   busy: boolean;
 }) {
+  const [deleteTarget, setDeleteTarget] = useState<SuUser | null>(null);
+  const [deleteStep, setDeleteStep] = useState<1 | 2>(1);
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState("");
+  const [deleteReason, setDeleteReason] = useState("");
+  const [impersonatingId, setImpersonatingId] = useState<string | null>(null);
+
+  const handleImpersonate = async (u: SuUser) => {
+    setImpersonatingId(u.id);
+    try {
+      const res = await fetch("/api/su/control", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "impersonate_user",
+          userId: u.id,
+          businessId: u.business_id || undefined,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.redirectUrl) {
+        window.open(json.redirectUrl, "_blank", "noopener,noreferrer");
+      }
+    } finally {
+      setImpersonatingId(null);
+    }
+  };
+
   return (
+    <>
     <div className="rounded-2xl border border-[#EAECF0] dark:border-slate-800 bg-white dark:bg-slate-900 overflow-x-auto shadow-xs">
       <table className="w-full text-left text-xs">
         <thead className="bg-[#F9FAFB] dark:bg-slate-800/60 text-[#667085] uppercase border-b border-[#EAECF0] dark:border-slate-800">
@@ -499,7 +527,15 @@ export function UsersSection({
                   {u.is_active ? "Active" : "Suspended"}
                 </CustomBadge>
               </td>
-              <td className="py-3 px-4 text-right">
+              <td className="py-3 px-4 text-right space-x-1.5">
+                <CustomButton
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy || impersonatingId === u.id}
+                  onClick={() => void handleImpersonate(u)}
+                >
+                  {impersonatingId === u.id ? "Opening..." : "Impersonate Live"}
+                </CustomButton>
                 <CustomButton
                   size="sm"
                   variant={u.is_active ? "danger" : "secondary"}
@@ -514,12 +550,90 @@ export function UsersSection({
                 >
                   {u.is_active ? "Suspend" : "Reactivate"}
                 </CustomButton>
+                <CustomButton
+                  size="sm"
+                  variant="danger"
+                  disabled={busy}
+                  onClick={() => {
+                    setDeleteStep(1);
+                    setDeleteConfirmInput("");
+                    setDeleteReason("");
+                    setDeleteTarget(u);
+                  }}
+                >
+                  Delete
+                </CustomButton>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+
+    <CustomModal
+      open={Boolean(deleteTarget)}
+      onClose={() => setDeleteTarget(null)}
+      title="Delete User Account Permanently"
+      subtitle={deleteTarget ? `${deleteTarget.name} (${deleteTarget.email})` : ""}
+    >
+      {deleteTarget && (
+        <div className="space-y-4 text-xs">
+          {deleteStep === 1 ? (
+            <>
+              <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-rose-800">
+                <strong>Step 1 of 2:</strong> This permanently deletes user <strong>{deleteTarget.email}</strong>, their sessions, memberships, and any sole-owned businesses.
+              </div>
+              <input
+                type="text"
+                value={deleteReason}
+                onChange={(e) => setDeleteReason(e.target.value)}
+                placeholder="Deletion reason (optional)"
+                className="h-9 w-full rounded-xl border border-[#EAECF0] px-3"
+              />
+              <div className="flex justify-end gap-2">
+                <CustomButton variant="secondary" onClick={() => setDeleteTarget(null)}>Cancel</CustomButton>
+                <CustomButton variant="danger" onClick={() => setDeleteStep(2)}>Proceed to Final Confirmation →</CustomButton>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-rose-800">
+                <strong>Step 2 of 2:</strong> Type <span className="font-mono font-bold">DELETE</span> to permanently delete <strong>{deleteTarget.email}</strong>.
+              </div>
+              <input
+                type="text"
+                value={deleteConfirmInput}
+                onChange={(e) => setDeleteConfirmInput(e.target.value)}
+                placeholder="Type DELETE"
+                className="h-9 w-full rounded-xl border border-rose-300 px-3 font-mono"
+              />
+              <div className="flex justify-end gap-2">
+                <CustomButton variant="secondary" onClick={() => setDeleteStep(1)}>Back</CustomButton>
+                <CustomButton
+                  variant="danger"
+                  disabled={busy || deleteConfirmInput.trim().toUpperCase() !== "DELETE"}
+                  onClick={async () => {
+                    await callAction(
+                      "delete_user_account",
+                      {
+                        userId: deleteTarget.id,
+                        confirmText: deleteConfirmInput,
+                        reason: deleteReason || "Deleted by Super Admin",
+                      },
+                      `Deleted user ${deleteTarget.email}`
+                    );
+                    setDeleteTarget(null);
+                  }}
+                >
+                  Confirm &amp; Delete Account
+                </CustomButton>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </CustomModal>
+    </>
   );
 }
 

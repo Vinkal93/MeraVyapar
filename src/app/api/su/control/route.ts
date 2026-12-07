@@ -13,6 +13,7 @@ import {
   saveRazorpayConfig,
   testRazorpayConnection,
 } from "@/lib/su-service";
+import { setSessionCookie } from "@/lib/auth";
 import {
   buildFullSuControlSnapshot,
   createPlatformBusiness,
@@ -26,6 +27,9 @@ import {
   savePlatformSettingsMap,
   saveRateLimitPolicy,
   saveUsageOverride,
+  superAdminCreateImpersonationSession,
+  superAdminDeleteUserAccount,
+  superAdminEraseBusinessData,
   togglePlatformUserStatus,
 } from "@/lib/su-control-service";
 
@@ -348,6 +352,53 @@ export async function POST(req: NextRequest) {
           target_url: String(body.target_url || ""),
         });
         break;
+      }
+
+      case "erase_business_data": {
+        const confirmText = String(body.confirmText || "").trim().toUpperCase();
+        if (confirmText !== "ERASE") {
+          return NextResponse.json(
+            { error: 'Please type "ERASE" to confirm erasing all business data.' },
+            { status: 400 }
+          );
+        }
+        superAdminEraseBusinessData(
+          su.email,
+          String(body.businessId || ""),
+          String(body.reason || "Erased by Super Admin")
+        );
+        break;
+      }
+
+      case "delete_user_account": {
+        const confirmText = String(body.confirmText || "").trim().toUpperCase();
+        if (confirmText !== "DELETE") {
+          return NextResponse.json(
+            { error: 'Please type "DELETE" to confirm permanent account deletion.' },
+            { status: 400 }
+          );
+        }
+        superAdminDeleteUserAccount(
+          su.email,
+          String(body.userId || ""),
+          String(body.reason || "Deleted by Super Admin")
+        );
+        break;
+      }
+
+      case "impersonate_user": {
+        const imp = superAdminCreateImpersonationSession(
+          su.email,
+          String(body.userId || ""),
+          body.businessId ? String(body.businessId) : undefined
+        );
+        await setSessionCookie(imp.sessionId, false);
+        await syncDbToFirestore();
+        return NextResponse.json({
+          success: true,
+          impersonating: imp,
+          redirectUrl: "/dashboard",
+        });
       }
 
       default:

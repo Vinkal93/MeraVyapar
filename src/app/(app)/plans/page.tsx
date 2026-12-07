@@ -43,6 +43,8 @@ async function PlansContent() {
   return (
     <PlansPageClient
       businessName={ctx.activeBusiness.name}
+      userName={ctx.user.name}
+      userEmail={ctx.user.email}
       subscription={subscription}
       usage={{
         productsCount,

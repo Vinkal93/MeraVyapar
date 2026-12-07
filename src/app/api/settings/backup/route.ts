@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertPermission, getSessionContext } from "@/lib/auth";
+import { withFirestoreFlush } from "@/lib/db";
 import {
   createBusinessBackupExport,
+  eraseBusinessDataAndResetOnboarding,
   listBackups,
 } from "@/lib/settings-service";
 
@@ -30,4 +32,44 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.json({ items: listBackups(ctx.activeBusiness.id) });
+}
+
+export async function POST(request: NextRequest) {
+  return withFirestoreFlush(async () => {
+    const ctx = await getSessionContext();
+    if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!assertPermission(ctx, "settings:manage_backup")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const body = (await request.json()) as {
+      action?: string;
+      confirmText?: string;
+    };
+
+    if (body.action === "erase_everything") {
+      if (ctx.activeBusiness.role !== "owner" && ctx.activeBusiness.role !== "admin") {
+        return NextResponse.json(
+          { error: "Only the Business Owner or Admin can erase all business data." },
+          { status: 403 }
+        );
+      }
+      if (String(body.confirmText || "").trim().toUpperCase() !== "ERASE EVERYTHING") {
+        return NextResponse.json(
+          { error: 'Please type "ERASE EVERYTHING" to confirm.' },
+          { status: 400 }
+        );
+      }
+
+      const result = eraseBusinessDataAndResetOnboarding(
+        ctx.activeBusiness.id,
+        ctx.user.id,
+        ctx.user.name,
+        ctx.activeBusiness.role
+      );
+      return NextResponse.json(result);
+    }
+
+    return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
+  });
 }

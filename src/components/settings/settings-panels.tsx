@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Download, KeyRound, LogOut, Plus, ShieldCheck, Users } from "lucide-react";
+import { AlertTriangle, Download, KeyRound, LogOut, Plus, ShieldCheck, Trash2, Users } from "lucide-react";
 import {
   CustomBadge,
   CustomButton,
@@ -286,6 +286,37 @@ export function BackupPanel({
   initialBackups: Array<Record<string, unknown>>;
   canBackup: boolean;
 }) {
+  const { showToast } = useToast();
+  const [eraseModalOpen, setEraseModalOpen] = useState(false);
+  const [eraseStep, setEraseStep] = useState<1 | 2>(1);
+  const [ackChecked, setAckChecked] = useState(false);
+  const [confirmInput, setConfirmInput] = useState("");
+  const [erasing, setErasing] = useState(false);
+
+  const handleEraseEverything = async () => {
+    setErasing(true);
+    try {
+      const res = await fetch("/api/settings/backup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "erase_everything",
+          confirmText: confirmInput,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Failed to erase business data.", "error");
+        return;
+      }
+      showToast("All business data erased. Redirecting to store setup onboarding...", "success");
+      setEraseModalOpen(false);
+      window.location.href = "/onboarding";
+    } finally {
+      setErasing(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EAECF0] bg-white p-5">
@@ -330,6 +361,92 @@ export function BackupPanel({
           ))
         )}
       </CustomTable>
+
+      {canBackup && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50/60 p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h4 className="text-[14px] font-bold text-rose-700 flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4" /> Danger Zone — Erase Everything &amp; Reset Store Setup
+              </h4>
+              <p className="text-[12px] text-[#667085] mt-0.5">
+                Permanently deletes all invoices, purchases, stock items, units, parties, ledgers, quotations, and follow-ups for this business and restarts store setup from Onboarding.
+              </p>
+            </div>
+            <CustomButton
+              variant="secondary"
+              onClick={() => {
+                setEraseStep(1);
+                setAckChecked(false);
+                setConfirmInput("");
+                setEraseModalOpen(true);
+              }}
+              className="border-rose-300 bg-rose-600 text-white hover:bg-rose-700"
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Erase Everything
+            </CustomButton>
+          </div>
+        </div>
+      )}
+
+      <CustomModal
+        open={eraseModalOpen}
+        onClose={() => !erasing && setEraseModalOpen(false)}
+        title="Erase All Business Data & Restart Onboarding"
+        subtitle="Multi-step irreversible action verification"
+      >
+        <div className="space-y-4 text-xs">
+          {eraseStep === 1 ? (
+            <>
+              <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-rose-800 space-y-1">
+                <p className="font-bold">Step 1 of 2: Review what will be permanently erased</p>
+                <p>• All Sales Invoices, Purchase Bills, Quotations &amp; Payment Follow-ups</p>
+                <p>• All Products, Stock Groups, Categories, Units &amp; Stock Movements</p>
+                <p>• All Customers, Suppliers, Ledger Entries &amp; Custom Reports</p>
+                <p>• Store setup will reset to initial Onboarding</p>
+              </div>
+              <label className="flex items-start gap-2 font-medium text-[#172033] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={ackChecked}
+                  onChange={(e) => setAckChecked(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-rose-600"
+                />
+                <span>I understand that all current business records will be permanently deleted and cannot be recovered without a JSON backup.</span>
+              </label>
+              <div className="flex justify-end gap-2">
+                <CustomButton variant="secondary" onClick={() => setEraseModalOpen(false)}>Cancel</CustomButton>
+                <CustomButton disabled={!ackChecked} onClick={() => setEraseStep(2)}>
+                  Continue to Final Confirmation →
+                </CustomButton>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-rose-800">
+                <strong>Step 2 of 2: Final Confirmation</strong> — Type <span className="font-mono font-bold">ERASE EVERYTHING</span> below to permanently wipe all data and restart onboarding.
+              </div>
+              <input
+                type="text"
+                value={confirmInput}
+                onChange={(e) => setConfirmInput(e.target.value)}
+                placeholder="Type ERASE EVERYTHING"
+                className="h-10 w-full rounded-xl border border-rose-300 px-3 font-mono"
+              />
+              <div className="flex justify-end gap-2">
+                <CustomButton variant="secondary" disabled={erasing} onClick={() => setEraseStep(1)}>Back</CustomButton>
+                <CustomButton
+                  disabled={erasing || confirmInput.trim().toUpperCase() !== "ERASE EVERYTHING"}
+                  onClick={() => void handleEraseEverything()}
+                  className="bg-rose-600 text-white hover:bg-rose-700"
+                >
+                  {erasing ? "Erasing..." : "Confirm & Erase Everything"}
+                </CustomButton>
+              </div>
+            </>
+          )}
+        </div>
+      </CustomModal>
     </div>
   );
 }

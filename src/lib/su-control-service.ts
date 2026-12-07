@@ -1218,6 +1218,7 @@ export function listPlatformUsers() {
     .prepare(
       `SELECT u.id, u.name, u.email, u.phone, COALESCE(u.status, 'active') as status, u.created_at,
               (SELECT b.name FROM business_members bm JOIN businesses b ON b.id = bm.business_id WHERE bm.user_id = u.id LIMIT 1) as business_name,
+              (SELECT bm.business_id FROM business_members bm WHERE bm.user_id = u.id LIMIT 1) as business_id,
               (SELECT bm.role FROM business_members bm WHERE bm.user_id = u.id LIMIT 1) as role
        FROM users u
        ORDER BY u.created_at DESC LIMIT 200`
@@ -1474,5 +1475,120 @@ export function buildFullSuControlSnapshot(adminEmail: string) {
     platformSettings,
     razorpay,
     seo,
+  };
+}
+
+export function superAdminEraseBusinessData(
+  actorEmail: string,
+  businessId: string,
+  reason: string
+) {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { eraseBusinessDataAndResetOnboarding } = require("./settings-service") as typeof import("./settings-service");
+  const res = eraseBusinessDataAndResetOnboarding(businessId, "super_admin", actorEmail, "super_admin");
+  const db = getDb();
+  recordPlatformAudit(db, {
+    actorEmail,
+    action: "Super Admin Erased Business Data",
+    targetType: "business",
+    targetId: businessId,
+    reason,
+  });
+  return res;
+}
+
+export function superAdminDeleteUserAccount(
+  actorEmail: string,
+  userId: string,
+  reason: string
+) {
+  const db = getDb();
+  const user = db.prepare("SELECT id, email, name FROM users WHERE id = ?").get(userId) as
+    | { id: string; email: string; name: string }
+    | undefined;
+  if (!user) throw new Error("User not found.");
+
+  const ownedBusinesses = db
+    .prepare(
+      `SELECT bm.business_id
+       FROM business_members bm
+       WHERE bm.user_id = ? AND bm.role = 'owner'`
+    )
+    .all(userId) as Array<{ business_id: string }>;
+
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
+    db.prepare("DELETE FROM business_members WHERE user_id = ?").run(userId);
+    for (const ob of ownedBusinesses) {
+      const remaining = (
+        db
+          .prepare("SELECT COUNT(*) as c FROM business_members WHERE business_id = ?")
+          .get(ob.business_id) as { c: number }
+      ).c;
+      if (remaining === 0) {
+        db.prepare("DELETE FROM businesses WHERE id = ?").run(ob.business_id);
+      }
+    }
+    db.prepare("DELETE FROM users WHERE id = ?").run(userId);
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+
+  recordPlatformAudit(db, {
+    actorEmail,
+    action: "Super Admin Deleted User Account",
+    targetType: "user",
+    targetId: userId,
+    reason: `${user.email}: ${reason}`,
+  });
+  return { ok: true, deletedEmail: user.email };
+}
+
+export function superAdminCreateImpersonationSession(
+  actorEmail: string,
+  userId: string,
+  preferredBusinessId?: string
+) {
+  const db = getDb();
+  const user = db.prepare("SELECT id, name, email FROM users WHERE id = ?").get(userId) as
+    | { id: string; name: string; email: string }
+    | undefined;
+  if (!user) throw new Error("Target user not found.");
+
+  let businessId = preferredBusinessId || "";
+  if (!businessId) {
+    const m = db
+      .prepare("SELECT business_id FROM business_members WHERE user_id = ? AND is_active = 1 LIMIT 1")
+      .get(userId) as { business_id: string } | undefined;
+    businessId = m?.business_id || "";
+  }
+  if (!businessId) {
+    throw new Error("This user does not belong to any active business.");
+  }
+
+  const biz = db.prepare("SELECT name FROM businesses WHERE id = ?").get(businessId) as
+    | { name: string }
+    | undefined;
+
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { createSession } = require("./auth") as typeof import("./auth");
+  const sessionId = createSession(userId, businessId);
+
+  recordPlatformAudit(db, {
+    actorEmail,
+    action: "Super Admin Impersonated Portal",
+    targetType: "user",
+    targetId: userId,
+    reason: `Live portal inspection as ${user.email} (${biz?.name || businessId})`,
+  });
+
+  return {
+    sessionId,
+    userName: user.name,
+    userEmail: user.email,
+    businessName: biz?.name || businessId,
   };
 }

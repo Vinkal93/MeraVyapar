@@ -180,6 +180,10 @@ export function BusinessesSection({
     subAction: "suspend" | "reject";
   } | null>(null);
   const [reasonText, setReasonText] = useState("");
+  const [eraseTarget, setEraseTarget] = useState<SuBusiness | null>(null);
+  const [eraseStep, setEraseStep] = useState<1 | 2>(1);
+  const [eraseConfirmInput, setEraseConfirmInput] = useState("");
+  const [eraseReason, setEraseReason] = useState("");
   const [planAssign, setPlanAssign] = useState("pro_999");
   const [extendDays, setExtendDays] = useState("30");
   const [createOpen, setCreateOpen] = useState(false);
@@ -550,7 +554,85 @@ export function BusinessesSection({
               >
                 Reject Verification
               </CustomButton>
+              <CustomButton
+                size="sm"
+                variant="danger"
+                disabled={busy}
+                onClick={() => {
+                  setEraseStep(1);
+                  setEraseConfirmInput("");
+                  setEraseReason("");
+                  setEraseTarget(selected);
+                }}
+              >
+                Erase All Data
+              </CustomButton>
             </div>
+          </div>
+        )}
+      </CustomModal>
+
+      <CustomModal
+        open={Boolean(eraseTarget)}
+        onClose={() => setEraseTarget(null)}
+        title="Erase All Business Data (Super Admin)"
+        subtitle={eraseTarget?.name}
+      >
+        {eraseTarget && (
+          <div className="space-y-4 text-xs">
+            {eraseStep === 1 ? (
+              <>
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-rose-800">
+                  <strong>Step 1 of 2:</strong> This will wipe all invoices, purchases, stock, units, parties, ledgers, quotations, and follow-ups for <strong>{eraseTarget.name}</strong> and reset it to Onboarding.
+                </div>
+                <input
+                  type="text"
+                  value={eraseReason}
+                  onChange={(e) => setEraseReason(e.target.value)}
+                  placeholder="Audit reason (optional)"
+                  className="h-9 w-full rounded-xl border border-[#EAECF0] px-3"
+                />
+                <div className="flex justify-end gap-2">
+                  <CustomButton variant="secondary" onClick={() => setEraseTarget(null)}>Cancel</CustomButton>
+                  <CustomButton variant="danger" onClick={() => setEraseStep(2)}>Proceed to Final Confirmation →</CustomButton>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-rose-800">
+                  <strong>Step 2 of 2:</strong> Type <span className="font-mono font-bold">ERASE</span> to confirm wiping <strong>{eraseTarget.name}</strong>.
+                </div>
+                <input
+                  type="text"
+                  value={eraseConfirmInput}
+                  onChange={(e) => setEraseConfirmInput(e.target.value)}
+                  placeholder="Type ERASE"
+                  className="h-9 w-full rounded-xl border border-rose-300 px-3 font-mono"
+                />
+                <div className="flex justify-end gap-2">
+                  <CustomButton variant="secondary" onClick={() => setEraseStep(1)}>Back</CustomButton>
+                  <CustomButton
+                    variant="danger"
+                    disabled={busy || eraseConfirmInput.trim().toUpperCase() !== "ERASE"}
+                    onClick={async () => {
+                      await callAction(
+                        "erase_business_data",
+                        {
+                          businessId: eraseTarget.id,
+                          confirmText: eraseConfirmInput,
+                          reason: eraseReason || "Erased by Super Admin",
+                        },
+                        `Erased all data for ${eraseTarget.name}`
+                      );
+                      setEraseTarget(null);
+                      setSelected(null);
+                    }}
+                  >
+                    Confirm &amp; Erase All Data
+                  </CustomButton>
+                </div>
+              </>
+            )}
           </div>
         )}
       </CustomModal>

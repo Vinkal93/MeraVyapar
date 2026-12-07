@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { getDb } from "./db";
+import { initializeBusinessAccounting } from "./accounting-engine";
 import { hashPassword, verifyPassword } from "./auth";
 import { recordAuditEvent } from "./audit-service";
 import type { BusinessRole } from "./permissions";
@@ -812,4 +813,83 @@ export function createBusinessBackupExport(
     },
     data: { products, customers, suppliers, sales, purchases },
   };
+}
+
+export function eraseBusinessDataAndResetOnboarding(
+  businessId: string,
+  userId: string,
+  userName: string,
+  userRole: string
+) {
+  const db = getDb();
+  const tablesToClear = [
+    "invoice_otp_sessions",
+    "invoice_verification_tokens",
+    "sales_quotation_items",
+    "sales_quotations",
+    "payment_follow_ups",
+    "sales_returns",
+    "sales_items",
+    "sales_invoices",
+    "purchase_returns",
+    "purchase_items",
+    "purchase_invoices",
+    "customer_payments",
+    "supplier_payments",
+    "stock_movements",
+    "products",
+    "stock_groups",
+    "stock_categories",
+    "inventory_units",
+    "party_notes",
+    "party_documents",
+    "party_credit_configs",
+    "customers",
+    "suppliers",
+    "expenses",
+    "accounting_entries",
+    "accounting_vouchers",
+    "cash_bank_accounts",
+    "account_ledgers",
+    "account_groups",
+    "cost_centres",
+    "saved_custom_reports",
+    "business_template_applications",
+    "activities",
+  ];
+
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    for (const tbl of tablesToClear) {
+      db.prepare(`DELETE FROM ${tbl} WHERE business_id = ?`).run(businessId);
+    }
+    db.prepare(
+      `UPDATE businesses
+       SET onboarding_completed = 0,
+           primary_business_nature = NULL,
+           secondary_business_natures = '[]',
+           updated_at = datetime('now')
+       WHERE id = ?`
+    ).run(businessId);
+
+    initializeBusinessAccounting(db, businessId);
+
+    recordAuditEvent(db, {
+      businessId,
+      userId,
+      userName,
+      userRole,
+      module: "settings",
+      actionType: "Business Data Erased & Onboarding Reset",
+      entityType: "business",
+      entityId: businessId,
+      description: "Erased all business data and reset store setup to onboarding.",
+    });
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+
+  return { ok: true };
 }

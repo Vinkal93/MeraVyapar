@@ -88,12 +88,31 @@ const FEATURE_MATRIX = [
   { label: "Custom Report Builder (.xlsx)", free: "—", starter: "Standard", pro: "Full Custom Builder" },
 ];
 
+function loadRazorpayScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof window !== "undefined" && window.Razorpay) {
+      resolve(true);
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 export function PlansPageClient({
   businessName,
+  userName,
+  userEmail,
   subscription,
   usage,
 }: {
   businessName: string;
+  userName: string;
+  userEmail: string;
   subscription: SubscriptionState;
   usage: UsageSnapshot;
 }) {
@@ -151,14 +170,62 @@ export function PlansPageClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ planId, billingCycle: cycle }),
       });
-      const json = await res.json();
+      const order = await res.json();
       if (!res.ok) {
-        throw new Error(json.error || "Billing gateway is not configured yet.");
+        throw new Error(order.error || "Billing gateway is not configured yet.");
       }
-      showToast(`Order ${json.orderId || ""} initiated for ${planId}.`, "success");
+
+      const loaded = await loadRazorpayScript();
+      if (!loaded || !window.Razorpay) {
+        throw new Error("Failed to load Razorpay Checkout SDK. Check your internet connection.");
+      }
+
+      const rzp = new window.Razorpay({
+        key: order.keyId,
+        amount: order.amount,
+        currency: order.currency,
+        name: "Mera Vyapar",
+        description: `${order.planName || planId} (${cycle}) — ${businessName}`,
+        order_id: order.orderId,
+        prefill: {
+          name: userName,
+          email: userEmail,
+        },
+        theme: { color: "#172033" },
+        handler: async (response: {
+          razorpay_order_id: string;
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }) => {
+          const verifyRes = await fetch("/api/billing/razorpay/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              planId,
+              billingCycle: cycle,
+              ...response,
+            }),
+          });
+          const verifyData = await verifyRes.json();
+          if (!verifyRes.ok) {
+            showToast(verifyData.error || "Payment verification failed.", "error");
+            setBusyPlan(null);
+            return;
+          }
+          showToast(`${order.planName || "Plan"} activated successfully!`, "success");
+          setBusyPlan(null);
+          router.refresh();
+          window.location.reload();
+        },
+        modal: {
+          ondismiss: () => {
+            setBusyPlan(null);
+          },
+        },
+      });
+      rzp.open();
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Unable to initiate payment", "error");
-    } finally {
       setBusyPlan(null);
     }
   };
