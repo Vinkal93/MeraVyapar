@@ -632,7 +632,7 @@ export const SEO_LANDING_PAGES: Record<string, SeoLandingSpec> = {
     category: "industry",
     focusKeyword: "Retail Business Software",
     secondaryKeywords: "Billing software for mobile shops, wholesalers, supermarkets",
-    title: "Industries We Serve — Retail, Wholesale, Kirana & Factories | Mera Vyapar",
+    title: "Industries We Serve — Retail, Wholesale & Kirana | Mera Vyapar",
     description:
       "Explore how Mera Vyapar adapts to kirana stores, supermarkets, electronics & mobile shops, wholesalers, and multi-branch factories.",
     h1: "Business Management Software Tailored for Indian Industries",
@@ -674,7 +674,7 @@ export const SEO_LANDING_PAGES: Record<string, SeoLandingSpec> = {
     category: "resource",
     focusKeyword: "Billing software comparison",
     secondaryKeywords: "Vyapar alternative, Cloud billing software vs desktop billing software",
-    title: "Billing Software Comparison — Cloud vs Desktop & Alternatives | Mera Vyapar",
+    title: "Billing Software Comparison — Cloud vs Desktop | Mera Vyapar",
     description:
       "An honest, fact-based comparison of cloud billing software vs traditional desktop billing tools for Indian businesses.",
     h1: "Honest Billing Software Comparison: Cloud vs Desktop",

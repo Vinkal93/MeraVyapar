@@ -30,7 +30,7 @@ export const SITE_CONFIG = {
   badge: "India's Advanced Business Management Software",
   description:
     "All-in-one business management, GST billing, inventory control, purchase tracking, and financial reporting software built for Indian retail shops, wholesalers, distributors, and supermarkets.",
-  url: "https://meravyapar.in",
+  url: "https://vyapar.sbci.online",
   demoVideoUrl: null as string | null,
   routes: {
     home: "/",

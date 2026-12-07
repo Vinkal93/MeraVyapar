@@ -26,6 +26,15 @@ const indexable = isProductionIndexable();
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
+  applicationName: SITE_CONFIG.name,
+  creator: SITE_CONFIG.name,
+  publisher: SITE_CONFIG.name,
+  category: "Business & Accounting Software",
+  formatDetection: {
+    telephone: false,
+    email: false,
+    address: false,
+  },
   title: {
     default: `${SITE_CONFIG.name} — Billing, GST & Inventory Management Software`,
     template: `%s | ${SITE_CONFIG.name}`,

@@ -43,7 +43,7 @@ export function getSiteUrl(): string {
   const raw =
     process.env.NEXT_PUBLIC_SITE_URL ||
     process.env.SITE_URL ||
-    "https://meravyapar.in";
+    "https://vyapar.sbci.online";
   return raw.replace(/\/+$/, "");
 }
 
@@ -206,6 +206,22 @@ export function ensureSeoCatalogSeeded(): void {
       spec.h1
     );
   }
+
+  db.prepare(
+    `UPDATE seo_pages
+     SET title = 'Industries We Serve — Retail, Wholesale & Kirana | Mera Vyapar',
+         og_title = 'Industries We Serve — Retail, Wholesale & Kirana | Mera Vyapar',
+         updated_at = datetime('now')
+     WHERE slug = '/industries' AND length(title) > 70`
+  ).run();
+
+  db.prepare(
+    `UPDATE seo_pages
+     SET title = 'Billing Software Comparison — Cloud vs Desktop | Mera Vyapar',
+         og_title = 'Billing Software Comparison — Cloud vs Desktop | Mera Vyapar',
+         updated_at = datetime('now')
+     WHERE slug = '/compare' AND length(title) > 70`
+  ).run();
 
   for (const sol of BUSINESS_SOLUTIONS) {
     const slug = `/solutions/${sol.slug}`;
@@ -377,9 +393,25 @@ export function buildOrganizationSchema() {
   const siteUrl = getSiteUrl();
   return {
     "@type": "Organization",
+    "@id": `${siteUrl}/#organization`,
     name: "Mera Vyapar",
+    alternateName: "Mera Vyapar Billing & GST Software",
     url: siteUrl,
-    logo: `${siteUrl}/icon.svg`,
+    logo: {
+      "@type": "ImageObject",
+      url: `${siteUrl}/icon.svg`,
+    },
+    areaServed: {
+      "@type": "Country",
+      name: "India",
+    },
+    knowsAbout: [
+      "GST Billing Software",
+      "Inventory Management Software",
+      "Double-Entry Accounting",
+      "Retail POS Software",
+      "Business Reports Software",
+    ],
     contactPoint: {
       "@type": "ContactPoint",
       contactType: "customer support",
@@ -393,9 +425,19 @@ export function buildWebSiteSchema() {
   const siteUrl = getSiteUrl();
   return {
     "@type": "WebSite",
+    "@id": `${siteUrl}/#website`,
     name: "Mera Vyapar",
     url: siteUrl,
+    publisher: { "@id": `${siteUrl}/#organization` },
     inLanguage: ["en-IN", "hi-IN"],
+    potentialAction: {
+      "@type": "SearchAction",
+      target: {
+        "@type": "EntryPoint",
+        urlTemplate: `${siteUrl}/blog?q={search_term_string}`,
+      },
+      "query-input": "required name=search_term_string",
+    },
   };
 }
 
@@ -403,12 +445,22 @@ export function buildSoftwareApplicationSchema() {
   const siteUrl = getSiteUrl();
   return {
     "@type": "SoftwareApplication",
+    "@id": `${siteUrl}/#software`,
     name: "Mera Vyapar",
     applicationCategory: "BusinessApplication",
     operatingSystem: "Web",
     url: siteUrl,
+    publisher: { "@id": `${siteUrl}/#organization` },
+    inLanguage: ["en-IN", "hi-IN"],
     description:
       "Cloud-based billing, GST invoicing, inventory management, and double-entry accounting software for Indian businesses.",
+    featureList: [
+      "GST & Non-GST Invoicing (CGST, SGST, IGST, HSN/SAC)",
+      "Weighted Average Inventory Costing & Stock Ledger",
+      "Purchase Bills, Purchase Orders & Supplier Payables",
+      "Customer Ledgers, Receivables & Payment Follow-ups",
+      "Profit & Loss, Balance Sheet, Trial Balance & GSTR-1/3B Reports",
+    ],
     offers: [
       {
         "@type": "Offer",
