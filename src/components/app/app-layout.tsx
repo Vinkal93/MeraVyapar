@@ -44,7 +44,6 @@ export function AppLayout({
         userEmail={session.user.email}
       >
         <div className="min-h-screen flex bg-[#F7F8FA] text-[#172033]">
-        <GlobalAnnouncements scope="app" />
         <AppSidebar
           session={session}
           subscription={subscription}
@@ -54,6 +53,7 @@ export function AppLayout({
           onCloseMobile={() => setMobileOpen(false)}
         />
         <div className="flex min-w-0 flex-1 flex-col">
+          <GlobalAnnouncements scope="app" />
           <AppHeader
             session={session}
             onOpenMobileMenu={() => setMobileOpen(true)}

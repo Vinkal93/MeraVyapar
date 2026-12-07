@@ -227,7 +227,7 @@ export function AppSidebar({
                     setPendingHref(item.href);
                     if (isMobile) onCloseMobile();
                   }}
-                  className={`relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] transition-colors duration-150 ease-out focus:outline-none ${
+                  className={`relative flex items-center gap-3 rounded-xl px-3 py-2 text-[13px] transition-colors duration-150 ease-out focus:outline-none ${
                     isCompact ? "justify-center px-0" : ""
                   } ${
                     isActive

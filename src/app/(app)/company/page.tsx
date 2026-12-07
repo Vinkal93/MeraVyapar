@@ -22,17 +22,31 @@ async function CompanyAdminContent() {
     );
   }
 
-  const overview = getCompanyOverview(ctx.activeBusiness.id);
-  const inventory = getCentralInventory(ctx.activeBusiness.id);
-  const transfers = listStockTransfers(ctx.activeBusiness.id);
+  try {
+    const overview = JSON.parse(JSON.stringify(getCompanyOverview(ctx.activeBusiness.id)));
+    const inventory = JSON.parse(JSON.stringify(getCentralInventory(ctx.activeBusiness.id)));
+    const transfers = JSON.parse(JSON.stringify(listStockTransfers(ctx.activeBusiness.id)));
 
-  return (
-    <CompanyClient
-      initialOverview={overview as never}
-      initialInventory={inventory as never}
-      initialTransfers={transfers as never}
-    />
-  );
+    return (
+      <CompanyClient
+        initialOverview={overview as never}
+        initialInventory={inventory as never}
+        initialTransfers={transfers as never}
+      />
+    );
+  } catch (err) {
+    return (
+      <PageContainer>
+        <ErrorState
+          message={
+            err instanceof Error
+              ? err.message
+              : "Unable to load Company Admin workspace."
+          }
+        />
+      </PageContainer>
+    );
+  }
 }
 
 export default function CompanyAdminPage() {

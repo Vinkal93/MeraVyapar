@@ -82,7 +82,6 @@ export function PortalAuthSelector() {
   }, []);
 
   // Company Shop Login state
-  const [shopCompanyCode, setShopCompanyCode] = useState("");
   const [shopEmployeeId, setShopEmployeeId] = useState("");
   const [shopPassword, setShopPassword] = useState("");
   const [shopRemember, setShopRemember] = useState(true);
@@ -90,7 +89,6 @@ export function PortalAuthSelector() {
   const [shopLoading, setShopLoading] = useState(false);
 
   // Company Admin Login state
-  const [adminCompanyCode, setAdminCompanyCode] = useState("");
   const [adminIdentifier, setAdminIdentifier] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
   const [adminRemember, setAdminRemember] = useState(true);
@@ -135,7 +133,6 @@ export function PortalAuthSelector() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "company_admin_login",
-          companyCode: adminCompanyCode,
           adminIdOrEmail: adminIdentifier,
           password: adminPassword,
           rememberMe: adminRemember,
@@ -321,23 +318,6 @@ export function PortalAuthSelector() {
         )}
 
         <form onSubmit={handleCompanyAdminSubmit} className="space-y-4">
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
-              Company ID / Business ID
-            </label>
-            <div className="relative">
-              <Building2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                required
-                value={adminCompanyCode}
-                onChange={(e) => setAdminCompanyCode(e.target.value.toUpperCase())}
-                placeholder="e.g. CMP-1001"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-              />
-            </div>
-          </div>
-
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
               Administrator Email / User ID

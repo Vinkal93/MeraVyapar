@@ -81,17 +81,16 @@ html.dark .bg-white\/60 {
   background-color: rgba(17, 24, 39, 0.92) !important;
 }
 
-html.dark .bg-\[\#F7F8FA\],
-html.dark .bg-\[\#F7F8FA\]\/70,
-html.dark .bg-\[\#F7F9FF\],
-html.dark .bg-\[\#F7F9FF\]\/80,
-html.dark .bg-\[\#F8FAFC\],
-html.dark .bg-\[\#F4F8FF\],
-html.dark .bg-\[\#F9FAFB\],
-html.dark .bg-\[\#FAFBFD\],
-html.dark .bg-\[\#F2F4F7\],
-html.dark .bg-gray-50,
-html.dark .bg-gray-100 {
+html.dark [class*="bg-[#F7F8FA]"],
+html.dark [class*="bg-[#F7F9FF]"],
+html.dark [class*="bg-[#F8FAFC]"],
+html.dark [class*="bg-[#F4F8FF]"],
+html.dark [class*="bg-[#F9FAFB]"],
+html.dark [class*="bg-[#FAFBFD]"],
+html.dark [class*="bg-[#F2F4F7]"],
+html.dark [class*="bg-gray-50"],
+html.dark [class*="bg-gray-100"],
+html.dark [class*="bg-slate-100"] {
   background-color: #0f172a !important;
 }
 
@@ -113,8 +112,7 @@ html.dark .text-gray-500 {
 
 /* Pastel StatCard & Quick Action surfaces in Dark Mode */
 html.dark [class*="from-[#F4F8FF]"],
-html.dark .bg-\[\#EFF6FF\],
-html.dark .bg-\[\#EFF6FF\]\/65 {
+html.dark [class*="bg-[#EFF6FF]"] {
   background: linear-gradient(135deg, #132038 0%, #0f1a2e 100%) !important;
   border-color: #1e3a5f !important;
 }

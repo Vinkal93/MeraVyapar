@@ -135,8 +135,12 @@ export function SettingsClient({
   function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 200_000) {
-      showToast("Logo must be under 200 KB.", "error");
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      showToast("Only PNG, JPG, or WEBP images are allowed.", "error");
+      return;
+    }
+    if (file.size > 1_000_000) {
+      showToast("Logo must be under 1 MB.", "error");
       return;
     }
     const reader = new FileReader();
@@ -151,8 +155,12 @@ export function SettingsClient({
   function handleSignatureUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 200_000) {
-      showToast("Signature image must be under 200 KB.", "error");
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      showToast("Only PNG, JPG, or WEBP images are allowed.", "error");
+      return;
+    }
+    if (file.size > 1_000_000) {
+      showToast("Signature image must be under 1 MB.", "error");
       return;
     }
     const reader = new FileReader();
@@ -269,7 +277,7 @@ export function SettingsClient({
                     </div>
                     <div>
                       <label className="inline-block cursor-pointer rounded-xl border border-[#EAECF0] bg-[#F7F8FA] px-3 py-1.5 text-[12px] font-semibold text-[#344054] hover:bg-[#EAECF0]">
-                        Upload Logo (PNG/JPG, max 200KB)
+                        Upload Logo (PNG/JPG, max 1MB)
                         <input
                           type="file"
                           accept="image/png,image/jpeg,image/webp"

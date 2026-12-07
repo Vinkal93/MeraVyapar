@@ -76,16 +76,16 @@ export function updateBusinessProfile(
     input.logo_url !== undefined
       ? String(input.logo_url || "").trim() || null
       : (prev.logo_url as string | null);
-  if (logoUrl && logoUrl.length > 350_000) {
-    throw new Error("Logo image is too large (max ~250KB).");
+  if (logoUrl && logoUrl.length > 1_400_000) {
+    throw new Error("Logo image is too large (max 1 MB).");
   }
 
   const signatureUrl =
     input.signature_url !== undefined
       ? String(input.signature_url || "").trim() || null
       : (prev.signature_url as string | null);
-  if (signatureUrl && signatureUrl.length > 350_000) {
-    throw new Error("Signature image is too large (max ~250KB).");
+  if (signatureUrl && signatureUrl.length > 1_400_000) {
+    throw new Error("Signature image is too large (max 1 MB).");
   }
 
   db.prepare(

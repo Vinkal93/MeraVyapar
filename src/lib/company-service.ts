@@ -131,35 +131,19 @@ export function registerCompany(input: {
 }
 
 export function authenticateCompanyAdmin(input: {
-  companyCode: string;
+  companyCode?: string;
   adminIdOrEmail: string;
   password: string;
 }) {
-  const code = input.companyCode?.trim().toUpperCase();
+  const code = input.companyCode?.trim().toUpperCase() || "";
   const ident = input.adminIdOrEmail?.trim().toLowerCase();
-  if (!code || !ident || !input.password) {
-    throw new Error("Company ID, Administrator Email/ID, and password are required.");
+  if (!ident || !input.password) {
+    throw new Error("Administrator Email/ID and password are required.");
   }
 
   const db = getDb();
-  const company = db
-    .prepare(
-      "SELECT id, name, company_code FROM businesses WHERE UPPER(company_code) = ? AND account_model = 'company'"
-    )
-    .get(code) as { id: string; name: string; company_code: string } | undefined;
-  if (!company) {
-    throw new Error("Invalid Company ID.");
-  }
-
-  const user = db
-    .prepare(
-      `SELECT u.id, u.name, u.email, u.password_hash, bm.role, COALESCE(bm.is_active, 1) as is_active
-       FROM business_members bm
-       JOIN users u ON u.id = bm.user_id
-       WHERE bm.business_id = ? AND (LOWER(u.email) = ? OR LOWER(u.id) = ?)
-       LIMIT 1`
-    )
-    .get(company.id, ident, ident) as
+  let company: { id: string; name: string; company_code: string | null } | undefined;
+  let user:
     | {
         id: string;
         name: string;
@@ -170,7 +154,57 @@ export function authenticateCompanyAdmin(input: {
       }
     | undefined;
 
-  if (!user || !verifyPassword(input.password, user.password_hash)) {
+  if (code) {
+    company = db
+      .prepare(
+        "SELECT id, name, company_code FROM businesses WHERE UPPER(company_code) = ? AND account_model = 'company'"
+      )
+      .get(code) as typeof company;
+    if (!company) {
+      throw new Error("Invalid Company ID.");
+    }
+    user = db
+      .prepare(
+        `SELECT u.id, u.name, u.email, u.password_hash, bm.role, COALESCE(bm.is_active, 1) as is_active
+         FROM business_members bm
+         JOIN users u ON u.id = bm.user_id
+         WHERE bm.business_id = ? AND (LOWER(u.email) = ? OR LOWER(u.id) = ?)
+         LIMIT 1`
+      )
+      .get(company.id, ident, ident) as typeof user;
+  } else {
+    const match = db
+      .prepare(
+        `SELECT u.id, u.name, u.email, u.password_hash, bm.role, COALESCE(bm.is_active, 1) as is_active,
+                b.id as biz_id, b.name as biz_name, b.company_code as biz_code
+         FROM business_members bm
+         JOIN users u ON u.id = bm.user_id
+         JOIN businesses b ON b.id = bm.business_id
+         WHERE (LOWER(u.email) = ? OR LOWER(u.id) = ?)
+           AND bm.role IN ('owner', 'admin')
+         ORDER BY CASE WHEN b.account_model = 'company' THEN 0 ELSE 1 END, b.created_at ASC
+         LIMIT 1`
+      )
+      .get(ident, ident) as
+      | {
+          id: string;
+          name: string;
+          email: string;
+          password_hash: string;
+          role: string;
+          is_active: number;
+          biz_id: string;
+          biz_name: string;
+          biz_code: string | null;
+        }
+      | undefined;
+    if (match) {
+      user = match;
+      company = { id: match.biz_id, name: match.biz_name, company_code: match.biz_code };
+    }
+  }
+
+  if (!company || !user || !verifyPassword(input.password, user.password_hash)) {
     throw new Error("Invalid administrator credentials.");
   }
   if (user.is_active !== 1) {
@@ -190,7 +224,7 @@ export function authenticateCompanyAdmin(input: {
     actionType: "Company Admin Login",
     entityType: "session",
     entityId: sessionId,
-    transactionRef: company.company_code,
+    transactionRef: company.company_code || company.id,
     description: `${user.email} logged into Company Portal`,
   });
 
