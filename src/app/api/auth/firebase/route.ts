@@ -42,7 +42,17 @@ export async function POST(req: Request) {
       );
     }
 
-    const decoded = await verifyFirebaseIdToken(idToken);
+    let decoded;
+    try {
+      decoded = await verifyFirebaseIdToken(idToken);
+    } catch (tokenErr) {
+      const msg = tokenErr instanceof Error ? tokenErr.message : "Invalid Firebase token";
+      console.error(`[auth/firebase][${requestId}] token verification failed:`, msg);
+      return NextResponse.json(
+        { error: "Invalid or expired Firebase authentication token." },
+        { status: 401, headers: { "X-Request-Id": requestId } }
+      );
+    }
     if (!decoded.email) {
       return NextResponse.json(
         { error: "Verified Firebase account does not include an email." },
@@ -175,8 +185,8 @@ export async function POST(req: Request) {
     const msg = err instanceof Error ? err.message : "Authentication failed";
     console.error(`[auth/firebase][${requestId}]`, msg);
     return NextResponse.json(
-      { error: "Invalid or expired Firebase authentication token." },
-      { status: 401, headers: { "X-Request-Id": requestId } }
+      { error: "Unable to complete sign-in on server. Please try again." },
+      { status: 500, headers: { "X-Request-Id": requestId } }
     );
   }
 }

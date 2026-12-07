@@ -273,6 +273,81 @@ export async function flushFirestoreSync(db: DatabaseSync): Promise<number> {
   }
 }
 
+export async function hydrateSingleSessionFromFirestore(
+  db: DatabaseSync,
+  sessionId: string
+): Promise<boolean> {
+  if (!shouldAutoSyncFirestore()) return false;
+  try {
+    const fsDb = getFirestoreDb();
+    const sesSnap = await fsDb.collection("sessions").doc(encodeDocId(sessionId)).get();
+    if (!sesSnap.exists) return false;
+    const ses = sesSnap.data() as {
+      id?: string;
+      user_id?: string;
+      active_business_id?: string;
+      expires_at?: string;
+    };
+    if (!ses?.id || !ses.user_id || !ses.active_business_id || !ses.expires_at) {
+      return false;
+    }
+
+    const userSnap = await fsDb.collection("users").doc(encodeDocId(ses.user_id)).get();
+    const bizSnap = await fsDb.collection("businesses").doc(encodeDocId(ses.active_business_id)).get();
+    const memSnap = await fsDb
+      .collection("business_members")
+      .where("user_id", "==", ses.user_id)
+      .get();
+
+    globalThis.__mvHydrating = true;
+    try {
+      if (userSnap.exists) {
+        const u = userSnap.data() as Record<string, unknown>;
+        db.prepare(
+          "INSERT OR IGNORE INTO users (id, name, email, password_hash) VALUES (?, ?, ?, ?)"
+        ).run(
+          String(u.id ?? ses.user_id),
+          String(u.name ?? "User"),
+          String(u.email ?? ""),
+          String(u.password_hash ?? "synced_session")
+        );
+      }
+      if (bizSnap.exists) {
+        const b = bizSnap.data() as Record<string, unknown>;
+        db.prepare(
+          "INSERT OR IGNORE INTO businesses (id, name, currency, plan) VALUES (?, ?, ?, ?)"
+        ).run(
+          String(b.id ?? ses.active_business_id),
+          String(b.name ?? "Business"),
+          String(b.currency ?? "INR"),
+          String(b.plan ?? "free")
+        );
+      }
+      for (const d of memSnap.docs) {
+        const m = d.data() as Record<string, unknown>;
+        db.prepare(
+          "INSERT OR IGNORE INTO business_members (id, business_id, user_id, role, is_active) VALUES (?, ?, ?, ?, ?)"
+        ).run(
+          String(m.id ?? d.id),
+          String(m.business_id ?? ses.active_business_id),
+          String(m.user_id ?? ses.user_id),
+          String(m.role ?? "owner"),
+          Number(m.is_active ?? 1)
+        );
+      }
+      db.prepare(
+        "INSERT OR IGNORE INTO sessions (id, user_id, active_business_id, expires_at) VALUES (?, ?, ?, ?)"
+      ).run(ses.id, ses.user_id, ses.active_business_id, ses.expires_at);
+    } finally {
+      globalThis.__mvHydrating = false;
+    }
+    return true;
+  } catch (err) {
+    console.error("[FirestoreSync] hydrateSingleSessionFromFirestore failed:", err);
+    return false;
+  }
+}
+
 export async function ensureFirestoreHydrated(db: DatabaseSync): Promise<void> {
   if (!shouldAutoSyncFirestore()) return;
   if (globalThis.__mvFirestoreHydrated) return;

@@ -75,6 +75,8 @@ function formatFirebaseError(err: unknown): string {
         return "Too many attempts. Please wait a few minutes and try again.";
       case "auth/operation-not-allowed":
         return "This sign-in method is not enabled in Firebase Console yet.";
+      case "auth/unauthorized-domain":
+        return "This domain is not authorized in Firebase Authentication. Add it in Firebase Console → Authentication → Settings → Authorized domains.";
       default:
         return "Authentication failed. Please try again.";
     }

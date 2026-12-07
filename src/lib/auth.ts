@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { initializeBusinessAccounting } from "./accounting-engine";
 import { getDb, hydrateDbFromFirestore, syncDbToFirestore } from "./db";
+import { hydrateSingleSessionFromFirestore } from "./firestore-sync";
+import { isFirestoreConfigured } from "./firestore-admin";
 import {
   type BusinessRole,
   type Permission,
@@ -238,6 +240,21 @@ export async function getSessionContext(): Promise<SessionContext | null> {
         user_email: string;
       }
     | undefined;
+
+  if (!row && process.env.VERCEL && isFirestoreConfigured()) {
+    const hydratedFromFs = await hydrateSingleSessionFromFirestore(db, sessionId);
+    if (hydratedFromFs) {
+      row = db
+        .prepare(
+          `SELECT s.id as session_id, s.active_business_id, s.expires_at,
+                  u.id as user_id, u.name as user_name, u.email as user_email
+           FROM sessions s
+           JOIN users u ON u.id = s.user_id
+           WHERE s.id = ?`
+        )
+        .get(sessionId) as typeof row;
+    }
+  }
 
   if (!row) {
     // Only allow cross-container hydration on ephemeral serverless environments (Vercel)
