@@ -359,7 +359,7 @@ export async function hydrateSingleSessionFromFirestore(
     }
     return true;
   } catch (err) {
-    console.error("[FirestoreSync] hydrateSingleSessionFromFirestore failed:", err);
+    triggerFirestoreCooldown(err);
     return false;
   }
 }
